@@ -134,6 +134,8 @@ const controls = async (game) => {
   );
   await tap(p, 0);
   check(`${game}: A starts`, (await app(p, 'app.state')) === 'playing');
+  if (game === 'treasure-parrot')
+    check(`${game}: the A that starts does not dig`, (await app(p, 'app.session.digging')) <= 0);
   if (game === 'toy-racers') {
     await wait(p, 3300);
     await p.evaluate(() => window.testPad.press(7, 1));
@@ -267,6 +269,35 @@ const touch = async () => {
   await q.close();
 };
 
+const fullscreen = async () => {
+  const p = await page('#/lava-leap');
+  await ready(p);
+  const full = (on) =>
+    p
+      .waitForFunction((want) => Boolean(document.fullscreenElement) === want, on, { timeout: 4000 })
+      .then(() => true)
+      .catch(() => false);
+  await p.click('button.main');
+  await p.keyboard.press('KeyF');
+  check('full screen: F fills the screen', await full(true));
+  await wait(p, 500);
+  check('full screen: the game goes on', (await app(p, 'app.state')) === 'playing');
+  const fits = 'document.querySelector("#game > canvas").getBoundingClientRect().width === innerWidth';
+  check('full screen: the drawing fills it', await app(p, fits));
+  await p.keyboard.press('KeyF');
+  check('full screen: F leaves it', await full(false));
+  await wait(p, 200);
+  check('full screen: leaving pauses', (await app(p, 'app.state')) === 'paused');
+  await p.click('#fullscreen');
+  check('full screen: the button works', await full(true));
+  await p.keyboard.press('Space');
+  await wait(p, 200);
+  check('full screen: Space still belongs to the game', (await app(p, 'app.state')) === 'playing');
+  await p.click('#fullscreen');
+  await full(false);
+  await p.close();
+};
+
 const drawings = async () => {
   const p = await page('#/toy-racers/3');
   await ready(p);
@@ -290,7 +321,7 @@ const drawings = async () => {
 };
 
 // the parts run at the same time: node e2e/smoke.mjs [part of 5]
-const jobs = [catalogue, touch, drawings, ...[...ORIGINALS, ...PARTY].map((g) => () => controls(g))];
+const jobs = [catalogue, touch, drawings, fullscreen, ...[...ORIGINALS, ...PARTY].map((g) => () => controls(g))];
 const PARTS = 5;
 const part = process.argv[2];
 if (!part) {

@@ -43,7 +43,7 @@ Any game can be drawn in any of the 28 techniques: press **C** (or the View/Crea
 ## Controls
 
 Every game plays with keyboard, controller (Xbox and PlayStation names are detected) or one finger. The menu of each
-game shows its buttons for the device in use. **Esc** or **Start** pauses and **M** mutes. The interface is in English
+game shows its buttons for the device in use. **Esc** or **Start** pauses, **M** mutes and **F** (or the button in the corner) fills the screen. The interface is in English
 and Spanish. Best results are kept in the browser.
 
 A browser only reveals a controller after one of its buttons is pressed.

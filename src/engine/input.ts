@@ -124,6 +124,14 @@ export class Input {
     this.y = clamp(this.keyY + stickY - finger(this.drag?.dy ?? 0), -1, 1);
   }
 
+  /** Forgets what was just pressed: the button that starts a game is not its first move. */
+  forget() {
+    this.keyHits.clear();
+    this.padHits.clear();
+    this.pendingKeys.clear();
+    this.tapped = this.pendingTap = false;
+  }
+
   private readPad() {
     this.padHits = new Set();
     const pads = [...(navigator.getGamepads?.() ?? [])].filter((pad) => pad !== null && pad.connected);

@@ -32,6 +32,7 @@ const words = {
   loading: { en: 'Sharpening the pencils…', es: 'Sacando punta…' },
   strokes: { en: 'strokes', es: 'golpes' },
   pause: { en: 'Pause', es: 'Pausa' },
+  fullscreen: { en: 'Full screen', es: 'Pantalla completa' },
   change: { en: 'Change the drawing', es: 'Cambiar el dibujo' },
   other: { en: 'Español', es: 'English' },
   failed: {
@@ -78,6 +79,7 @@ export class App {
   private readonly menu = find('#menu', HTMLElement);
   private readonly message = find('#message', HTMLElement);
   private readonly map = find('#map', HTMLCanvasElement);
+  private readonly fullscreen = find('#fullscreen', HTMLButtonElement);
 
   constructor() {
     this.input = new Input(this.screen);
@@ -89,11 +91,32 @@ export class App {
       if (document.hidden) this.pause();
     });
     addEventListener('blur', () => this.pause());
+    // iPhones have no full screen for pages
+    this.fullscreen.hidden = !document.fullscreenEnabled;
+    this.fullscreen.onclick = () => {
+      this.fullscreen.blur(); // so that Space and Enter go back to the game
+      this.toggleFullscreen();
+    };
+    addEventListener('keydown', (e) => {
+      if (e.code === 'KeyF' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) this.toggleFullscreen();
+    });
+    // the browser keeps the Escape that leaves full screen, so the game stops here
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement) this.pause();
+    });
   }
 
   open() {
     void this.route();
     requestAnimationFrame(this.frame);
+  }
+
+  private toggleFullscreen() {
+    if (!document.fullscreenEnabled) return;
+    const change = document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    change.catch(() => {}); // the browser may refuse; the page stays as it was
   }
 
   // ---------- pages
@@ -102,6 +125,7 @@ export class App {
     const [, id = '', level = '1'] = location.hash.split('/');
     const game = games.find((g) => g.id === id);
     document.documentElement.lang = currentLanguage();
+    this.fullscreen.ariaLabel = this.fullscreen.title = `${t(words.fullscreen)} (F)`;
     if (!game) {
       this.close();
       return this.showCatalogue();
@@ -189,6 +213,7 @@ export class App {
   private switchLanguage() {
     setLanguage(currentLanguage() === 'en' ? 'es' : 'en');
     document.documentElement.lang = currentLanguage();
+    this.fullscreen.ariaLabel = this.fullscreen.title = `${t(words.fullscreen)} (F)`;
     if (this.state === 'catalogue') this.showCatalogue();
     else this.showMenu();
   }
@@ -323,6 +348,7 @@ export class App {
       ...game.controls,
       { action: words.pause, keys: 'Esc', pad: '{START}' },
       { action: words.change, keys: 'C', pad: '{BACK}' },
+      ...(document.fullscreenEnabled ? [{ action: words.fullscreen, keys: 'F', pad: 'F' }] : []),
     ];
     return h(
       'dl',
@@ -355,6 +381,7 @@ export class App {
   start() {
     if (!this.session) return;
     this.sound.wake();
+    this.input.forget();
     if (this.state !== 'paused') {
       this.session.autopilot = this.session.demo = false;
       this.session.reset();

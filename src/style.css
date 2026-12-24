@@ -358,3 +358,30 @@ p.help {
     transition: none;
   }
 }
+
+/* ---------- full screen, over the catalogue and the games */
+#fullscreen {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: 46px;
+  height: 46px;
+  padding: 9px;
+  color: #2b2a2c;
+  background: #f3eee2;
+  border: 2px solid #2b2a2c;
+  border-radius: 14px 9px 16px 8px;
+  opacity: 0.8;
+  cursor: pointer;
+}
+#fullscreen:hover,
+#fullscreen:focus-visible {
+  opacity: 1;
+}
+#fullscreen svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
