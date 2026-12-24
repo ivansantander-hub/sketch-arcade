@@ -1,12 +1,13 @@
 import type { GameInfo } from '../engine/game';
+import { party } from './party';
 import { cars, circuits } from './toy-racers/names';
 
 const steer = { en: 'Steer', es: 'Girar' };
 const move = { en: 'Move', es: 'Moverse' };
 const one = [{ en: 'Play', es: 'Jugar' }];
 
-/** The catalogue, in the order in which it is shown. */
-export const games: readonly GameInfo[] = [
+/** The first eight. */
+export const originals: readonly GameInfo[] = [
   {
     id: 'toy-racers',
     style: 'pencil',
@@ -181,3 +182,7 @@ export const games: readonly GameInfo[] = [
     load: () => import('./rainbow-dragon'),
   },
 ];
+
+export { party };
+/** The catalogue, in the order in which it is shown. */
+export const games: readonly GameInfo[] = [...party, ...originals];

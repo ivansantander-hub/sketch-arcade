@@ -5,14 +5,16 @@ import { dispose } from './engine/kit';
 import { Sound } from './engine/sound';
 import { Stage } from './engine/stage';
 import { styleIds, styles, type StyleId } from './engine/styles';
-import { games } from './games';
+import { games, originals, party } from './games';
 import { find, h } from './dom';
 
 const words = {
   intro: {
-    en: 'Eight small games. Eight ways to draw a world by hand. All of them play with keyboard, controller or touch.',
-    es: 'Ocho juegos pequeños. Ocho maneras de dibujar un mundo a mano. Todos se juegan con teclado, control o dedo.',
+    en: '28 small games, each drawn by hand in a different way. All of them play with keyboard, controller or touch.',
+    es: '28 juegos pequeños, cada uno dibujado a mano de una manera distinta. Todos se juegan con teclado, control o dedo.',
   },
+  party: { en: 'Up from the chair!', es: '¡Arriba de esa silla!' },
+  originals: { en: 'The first eight', es: 'Los primeros ocho' },
   hint: {
     en: 'Arrows and Enter, or d-pad and A',
     es: 'Flechas y Enter, o cruceta y A',
@@ -162,25 +164,26 @@ export class App {
         h('p', {}, t(words.intro)),
         h('button', { className: 'language', onclick: () => this.switchLanguage() }, t(words.other)),
       ),
-      h(
-        'div',
-        { className: 'sheets' },
-        ...games.map((game) => {
-          const style = styles[game.style];
-          const card = h(
-            'a',
-            { className: 'sheet', href: `#/${game.id}` },
-            h('img', { src: `./covers/${game.id}.jpg`, alt: '', width: 960, height: 600 }),
-            h('h2', {}, t(game.title)),
-            h('p', {}, t(game.tagline)),
-            h('small', {}, t(style.name)),
-          );
-          this.color(card, game.style);
-          return card;
-        }),
-      ),
+      ...this.section(words.party, party),
+      ...this.section(words.originals, originals),
       h('footer', {}, t(words.hint)),
     );
+  }
+
+  private section(title: Text, list: readonly GameInfo[]) {
+    const sheets = list.map((game) => {
+      const card = h(
+        'a',
+        { className: 'sheet', href: `#/${game.id}` },
+        h('img', { src: `./covers/${game.id}.jpg`, alt: '', width: 960, height: 600, loading: 'lazy' }),
+        h('h3', {}, t(game.title)),
+        h('p', {}, t(game.tagline)),
+        h('small', {}, t(styles[game.style].name)),
+      );
+      this.color(card, game.style);
+      return card;
+    });
+    return [h('h2', {}, t(title)), h('div', { className: 'sheets' }, ...sheets)];
   }
 
   private switchLanguage() {
@@ -395,14 +398,22 @@ export class App {
       (input.hitButton(padLow) || (!onControl && input.hitKey(low)) ? 1 : 0);
     if (this.state === 'catalogue') {
       const sheets = [...this.catalogue.querySelectorAll('a')];
-      const columns = Math.max(1, sheets.filter((sheet) => sheet.offsetTop === sheets[0].offsetTop).length);
       const any = (key: string, button: number) => (input.hitKey(key) || input.hitButton(button) ? 1 : 0);
-      const by =
-        any('ArrowRight', PAD.RIGHT) -
-        any('ArrowLeft', PAD.LEFT) +
-        columns * (any('ArrowDown', PAD.DOWN) - any('ArrowUp', PAD.UP));
+      const across = any('ArrowRight', PAD.RIGHT) - any('ArrowLeft', PAD.LEFT);
+      const down = any('ArrowDown', PAD.DOWN) - any('ArrowUp', PAD.UP);
       const at = sheets.findIndex((sheet) => sheet === active);
-      if (by) sheets[at < 0 ? 0 : Math.min(sheets.length - 1, Math.max(0, at + by))]?.focus();
+      if (at < 0 && (across || down)) sheets[0]?.focus();
+      else if (across) sheets[at + across]?.focus();
+      else if (down) {
+        // the nearest sheet of the next row, also from one section to the other
+        const from = sheets[at].getBoundingClientRect();
+        const rows = sheets
+          .map((sheet) => ({ sheet, box: sheet.getBoundingClientRect() }))
+          .filter(({ box }) => (box.top - from.top) * down > 60);
+        const far = ({ box }: (typeof rows)[number]) =>
+          Math.abs(box.top - from.top) * 10 + Math.abs(box.left - from.left);
+        rows.sort((a, b) => far(a) - far(b))[0]?.sheet.focus();
+      }
       if (input.hitButton(PAD.A) && at >= 0) sheets[at].click();
       return;
     }

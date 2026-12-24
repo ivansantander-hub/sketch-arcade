@@ -1,4 +1,5 @@
 // Opens everything the way a player would: keyboard, controller and touch.
+import { spawn } from 'node:child_process';
 import { open } from './browser.mjs';
 const { page, ready, errors, close } = await open({ width: 1100, height: 720 });
 let failed = 0;
@@ -22,28 +23,102 @@ const PLACE = {
   'chalk-golf': 'app.session.angle',
   'pop-monster': 'app.session.x',
   'rainbow-dragon': 'app.session.yaw',
+  'freeze-party': 'app.session.x',
+  'shark-swim': 'app.session.x',
+  'glow-shapes': 'app.session.x',
+  'cape-rescue': 'app.session.x',
+  'sleeping-giant': 'app.session.x',
+  'dino-nest': 'app.session.x',
+  'moon-bounce': 'app.session.x',
+  'treasure-parrot': 'app.session.x',
+  'snow-roll': 'app.session.x',
 };
+const ORIGINALS = [
+  'toy-racers',
+  'paper-plane',
+  'ink-koi',
+  'starry-flock',
+  'chalk-golf',
+  'blueprint-tower',
+  'pop-monster',
+  'rainbow-dragon',
+];
+const PARTY = [
+  'lava-leap',
+  'freeze-party',
+  'flamingo-lagoon',
+  'shark-swim',
+  'glow-shapes',
+  'tiger-spotter',
+  'color-echo',
+  'animal-train',
+  'cape-rescue',
+  'robot-dance',
+  'sleeping-giant',
+  'jump-rope',
+  'dino-nest',
+  'moon-bounce',
+  'ninja-walls',
+  'treasure-parrot',
+  'snow-roll',
+  'hungry-beasts',
+  'shape-frog',
+  'minute-mansion',
+];
+
+/** Writes down everything that the hand of a party game does from now on. */
+const watchHand = (p) =>
+  p.evaluate(() => {
+    const { session } = window.arcade;
+    const step = session.step.bind(session);
+    window.seen = new Set();
+    session.step = (dt) => {
+      const { x, y, press, flick } = session.hand;
+      if (press) window.seen.add('press');
+      if (flick) window.seen.add(flick);
+      if (Math.abs(x) > 0.5) window.seen.add(x > 0 ? 'x+' : 'x-');
+      if (Math.abs(y) > 0.5) window.seen.add(y > 0 ? 'y+' : 'y-');
+      step(dt);
+    };
+  });
+const handSaw = (p) => p.evaluate(() => [...window.seen].sort().join(' '));
+const EVERYTHING = 'down left press right up x+ x- y+ y-';
 
 const catalogue = async () => {
   const p = await page('');
   await p.waitForSelector('.sheet');
   await p.waitForLoadState('networkidle');
+  await p.$$eval('.sheet img', (all) => all.forEach((img) => (img.loading = 'eager')));
+  await p
+    .waitForFunction(() => [...document.images].every((img) => img.naturalWidth > 0), null, { timeout: 8000 })
+    .catch(() => {});
   const covers = await p.$$eval('.sheet img', (all) => all.filter((img) => img.naturalWidth > 0).length);
-  check('catalogue: 8 games with a cover', covers === 8, covers);
-  check('catalogue: Spanish from the browser', (await p.textContent('.sheet h2')) === 'Carritos');
+  check('catalogue: 28 games with a cover', covers === 28, covers);
+  check('catalogue: Spanish from the browser', (await p.textContent('.sheet h3')) === 'El piso es lava');
   await p.click('.language');
-  check('catalogue: changes to English', (await p.textContent('.sheet h2')) === 'Toy Racers');
+  check('catalogue: changes to English', (await p.textContent('.sheet h3')) === 'The Floor Is Lava');
   await p.click('.language');
-  await p.keyboard.press('ArrowRight');
-  await wait(p, 80);
-  await p.keyboard.press('ArrowRight');
-  await wait(p, 80);
+  for (const place of [0, 1]) {
+    await p.keyboard.press('ArrowRight');
+    await p
+      .waitForFunction((i) => document.activeElement === document.querySelectorAll('.sheet')[i], place, {
+        timeout: 4000,
+      })
+      .catch(() => {});
+  }
   await p.keyboard.press('Enter');
   await ready(p);
-  check('catalogue: arrows and Enter open a game', (await app(p, 'app.game.id')) === 'paper-plane');
+  check('catalogue: arrows and Enter open a game', (await app(p, 'app.game.id')) === 'freeze-party');
   await p.keyboard.press('Escape');
   await wait(p, 200);
   check('Escape goes back to the catalogue', (await app(p, 'app.state')) === 'catalogue');
+  const rows = new Set();
+  for (let i = 0; i < 14; i++) {
+    await p.keyboard.press('ArrowDown');
+    await wait(p, 60);
+    rows.add(await p.evaluate(() => document.activeElement.getAttribute('href')));
+  }
+  check('catalogue: down goes from one section to the other', rows.has('#/toy-racers') && rows.size >= 9, [...rows]);
   await p.close();
 };
 
@@ -71,6 +146,26 @@ const controls = async (game) => {
     await wait(p, 420);
     await p.evaluate(() => window.testPad.axis(0, 0));
     check(`${game}: the stick moves`, Math.abs((await app(p, PLACE[game])) - before) > 0.15, before);
+  }
+  const party = PARTY.includes(game);
+  if (party) {
+    await app(p, 'app.restart()');
+    await wait(p, 200);
+    await watchHand(p);
+    for (const [axis, value] of [
+      [0, -1],
+      [0, 1],
+      [1, -1],
+      [1, 1],
+    ]) {
+      await p.evaluate(([a, v]) => window.testPad.axis(a, v), [axis, value]);
+      await wait(p, 90);
+      await p.evaluate((a) => window.testPad.axis(a, 0), axis);
+      await wait(p, 90);
+    }
+    await tap(p, 0);
+    check(`${game}: the controller does everything`, (await handSaw(p)) === EVERYTHING, await handSaw(p));
+    await app(p, 'app.restart()');
   }
   if (game === 'chalk-golf') {
     await wait(p, 200);
@@ -108,6 +203,13 @@ const controls = async (game) => {
     await p.keyboard.up('ArrowLeft');
     check(`${game}: the arrows move`, Math.abs((await app(p, PLACE[game])) - before) > 0.15, before);
   }
+  if (party) {
+    await app(p, 'app.restart()');
+    await watchHand(p);
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'])
+      await p.keyboard.press(key, { delay: 80 });
+    check(`${game}: the keyboard does everything`, (await handSaw(p)) === EVERYTHING, await handSaw(p));
+  }
   // unplugging the controller in use pauses the game
   await app(p, 'app.restart()');
   await tap(p, 4);
@@ -138,18 +240,45 @@ const touch = async () => {
   check('touch: dragging turns', (await app(p, 'app.session.yaw')) < before - 0.4);
   await finger('pointerup', 570);
   await p.close();
+  const q = await page('#/shape-frog');
+  await ready(q);
+  await q.click('button.main');
+  await watchHand(q);
+  const swipe = (type, x) =>
+    q.evaluate(
+      ([t, cx]) => {
+        const target = t === 'pointerdown' ? document.querySelector('#game > canvas') : window;
+        target.dispatchEvent(
+          new PointerEvent(t, { pointerId: 6, pointerType: 'touch', clientX: cx, clientY: 400, bubbles: true }),
+        );
+      },
+      [type, x],
+    );
+  for (const x of [600, 400]) {
+    await swipe('pointerdown', 500);
+    await wait(q, 60);
+    await swipe('pointermove', x);
+    await wait(q, 120);
+    await swipe('pointerup', x);
+    await wait(q, 120);
+  }
+  const saw = await handSaw(q);
+  check('touch: swiping chooses a side', saw.includes('left') && saw.includes('right'), saw);
+  await q.close();
 };
 
 const drawings = async () => {
   const p = await page('#/toy-racers/3');
   await ready(p);
   const seen = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 28; i++) {
+    const before = await app(p, 'app.style');
     await p.keyboard.press('KeyC');
-    await wait(p, 220);
+    await p.waitForFunction((old) => window.arcade.style !== old, before, { timeout: 5000 }).catch(() => {});
+    await wait(p, 60);
     seen.push(await app(p, 'app.style'));
   }
-  check('C goes through the 8 drawings', new Set(seen).size === 8, seen);
+  check('C goes through the 28 drawings', new Set(seen).size === 28, seen);
   const q = await page('#/ink-koi');
   await ready(q);
   await app(q, '(app.start(), app.session.autopilot = true, app.session.d = 1880)');
@@ -160,23 +289,24 @@ const drawings = async () => {
   check('ink-koi: the koi becomes a dragon', end?.won, end);
 };
 
-const only = process.argv[2];
-const jobs = [
-  catalogue,
-  touch,
-  drawings,
-  ...[
-    'toy-racers',
-    'paper-plane',
-    'ink-koi',
-    'starry-flock',
-    'chalk-golf',
-    'blueprint-tower',
-    'pop-monster',
-    'rainbow-dragon',
-  ].map((g) => () => controls(g)),
-];
-for (const [i, job] of jobs.entries()) if (!only || only === String(i)) await job();
+// the parts run at the same time: node e2e/smoke.mjs [part of 5]
+const jobs = [catalogue, touch, drawings, ...[...ORIGINALS, ...PARTY].map((g) => () => controls(g))];
+const PARTS = 5;
+const part = process.argv[2];
+if (!part) {
+  await close();
+  const codes = await Promise.all(
+    Array.from(
+      { length: PARTS },
+      (_, i) =>
+        new Promise((done) => {
+          spawn(process.execPath, [process.argv[1], String(i + 1)], { stdio: 'inherit' }).on('exit', done);
+        }),
+    ),
+  );
+  process.exit(codes.some(Boolean) ? 1 : 0);
+}
+for (const [i, job] of jobs.entries()) if (i % PARTS === Number(part) - 1) await job();
 check('no errors in the console', errors.length === 0, errors.slice(0, 4));
 await close();
 process.exitCode = failed ? 1 : 0;

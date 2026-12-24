@@ -36,6 +36,8 @@ export class Input {
   aimX = 0;
   aimY = 0;
   touching = false;
+  /** Grows by one in every poll, so that a hit can be read only once. */
+  frame = 0;
   /** True after the controller in use was unplugged. */
   lost = false;
   /** Keeps arrows and space from scrolling the page. */
@@ -101,6 +103,7 @@ export class Input {
   }
 
   poll() {
+    this.frame++;
     this.keyHits = this.pendingKeys;
     this.pendingKeys = new Set();
     this.tapped = this.pendingTap;

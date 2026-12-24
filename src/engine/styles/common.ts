@@ -64,6 +64,25 @@ float strokes(vec2 p, float dist, float slant, float gap) {
 vec3 hue(float h) { return clamp(abs(fract(h + vec3(0., 2. / 3., 1. / 3.)) * 6. - 3.) - 1., 0., 1.); }
 /** The same hue, as clean and bright as a stick of colour. */
 vec3 pure(vec3 c) { float hi = max(max(c.r, c.g), c.b), lo = min(min(c.r, c.g), c.b); return hi - lo < .06 ? vec3(1) : (c - lo * .8) / (hi - lo * .8); }
+/** The painted sky in a direction. */
+vec3 skyAt(vec3 dir) {
+  vec2 s = dir.xz * 2.6 / (max(dir.y, -.35) + .6);
+  return mix(mix(skyLow, skyTop, smoothstep(-.02, .42, dir.y)), cloud, smoothstep(.5, .68, fbm(s + time * .01)));
+}
+vec3 dirAt(vec2 u) { vec4 w = inverseViewProjection * vec4(u * 2. - 1., 1., 1.); return normalize(w.xyz / w.w - eye); }
+/** Colour of the scene or the sky anywhere on the paper, for styles made of pieces that take one colour each. */
+vec3 world(vec2 u) {
+  u = clamp(u, vec2(.001), vec2(.999));
+  if (texture2D(tDepth, u).r > .99999) return skyAt(dirAt(u));
+  vec4 c = texture2D(tColor, u);
+  vec3 r = pow(max(c.rgb, 0.), vec3(1. / 2.2));
+  return c.a < .75 ? r : mix(r, mix(skyLow, skyTop, .45), (1. - exp(-depthAt(u) / haze)) * .75);
+}
+/** Gray until the colour of the place has been won back. */
+vec3 won(vec3 c, float m) { return mix(vec3(luma(c)) * .8 + .14, c, m); }
+vec3 vivid(vec3 c, float k) { return clamp(mix(vec3(luma(c)), c, k), 0., 1.); }
+/** Darkness that an object throws on what lies behind it, as if it were a piece of paper. */
+float lifted(vec2 u, vec2 shift) { float d = depthAt(u); return smoothstep(.02, .06, (d - depthAt(u + shift * px / res)) / d); }
 `;
 
 export const MAIN = /* glsl */ `

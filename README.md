@@ -1,24 +1,44 @@
 # Sketch Arcade
 
-Eight small 3D browser games, each drawn with a different technique. No downloads, no image or sound files for the
+28 small 3D browser games, each drawn with a different technique. No downloads, no image or sound files for the
 games: shapes, textures, drawings and sounds are all made by code while you play.
 
 **Play: https://ivansantander-hub.github.io/sketch-arcade/**
 
 ![Catalogue](docs/catalogue.png)
 
-| Game            | Drawn in      | What you do                                                                             |
-| --------------- | ------------- | --------------------------------------------------------------------------------------- |
-| Toy Racers      | Pencil        | Race 25 die-cast cars on 25 plastic tracks with loops and jumps, through 12 giant rooms |
-| Paper Plane     | Watercolour   | Glide through twelve rings over an island town and give it back its colours             |
-| Ink Koi         | Brush and ink | Swim up a river, leap over logs, collect lanterns and become a dragon                   |
-| Starry Flock    | Oil paint     | Be the sheepdog and drive every sheep into the pen                                      |
-| Blackboard Golf | Chalk         | Nine holes of mini golf over a lesson that nobody wiped off                             |
-| Blueprint Tower | Blueprint     | Drop each floor exactly on top of the last one                                          |
-| Pop Monster     | Screen print  | Flatten a cardboard city in ninety seconds                                              |
-| Rainbow Dragon  | Scratch art   | Eat stars, grow, and do not touch your own tail                                         |
+| Game                | Drawn in       | What you do                                                                             |
+| ------------------- | -------------- | --------------------------------------------------------------------------------------- |
+| Toy Racers          | Pencil         | Race 25 die-cast cars on 25 plastic tracks with loops and jumps, through 12 giant rooms |
+| Paper Plane         | Watercolour    | Glide through twelve rings over an island town and give it back its colours             |
+| Ink Koi             | Brush and ink  | Swim up a river, leap over logs, collect lanterns and become a dragon                   |
+| Starry Flock        | Oil paint      | Be the sheepdog and drive every sheep into the pen                                      |
+| Blackboard Golf     | Chalk          | Nine holes of mini golf over a lesson that nobody wiped off                             |
+| Blueprint Tower     | Blueprint      | Drop each floor exactly on top of the last one                                          |
+| Pop Monster         | Screen print   | Flatten a cardboard city in ninety seconds                                              |
+| Rainbow Dragon      | Scratch art    | Eat stars, grow, and do not touch your own tail                                         |
+| The Floor Is Lava   | Crayon         | Hop over cushions to the sofa before they sink                                          |
+| Freeze Party        | Sequins        | Dance for stars and be a statue when the music stops                                    |
+| Fake Flamingo       | Pastel         | Copy the flock before the crocodile opens its eyes                                      |
+| Shh, Shark!         | Mosaic         | Collect pearls and hide in the seaweed                                                  |
+| Firefly Shapes      | Light painting | Trace figures in the air from lamp to lamp                                              |
+| Tiger Spotter       | Cut paper      | Photograph the tigers that hide in the jungle                                           |
+| Four Birds          | Stained glass  | Repeat a melody of colours that keeps growing                                           |
+| Party Train         | Felt           | Switch tracks, pick up the animals and whistle at the cow                               |
+| Captain Whiskers    | Comic          | Fly over the city and catch raining kittens                                             |
+| Robot Rhythm        | Beads          | Hit the arrows on the beat                                                              |
+| The Sleeping Giant  | Engraving      | Tiptoe to his bed and stay still when he looks                                          |
+| Jump Rope           | Markers        | Jump in time and do tricks in the air                                                   |
+| Stomp, Mama!        | Cave painting  | Carry eggs to the nest, dodge the volcano, scare the thieves                            |
+| Moon Bounce         | Spray paint    | Bounce up to the space station                                                          |
+| Ninja Walls         | Woodblock      | Jump, slide, dodge and slice down the dojo path                                         |
+| Hot, Cold, Gold     | Old map        | Follow the hints of a parrot and dig                                                    |
+| Snowball            | Knitting       | Roll over everything until the village sticks to you                                    |
+| Hungry Monsters     | Pointillism    | Throw each dish to the monster that dreams of it                                        |
+| Picky Frog          | Finger paint   | Jump to the right shape, colour or number                                               |
+| Four-Second Mansion | Shadow theatre | A tiny challenge behind every curtain                                                   |
 
-Any game can be drawn in any of the eight techniques: press **C** (or the View/Create button) while playing.
+Any game can be drawn in any of the 28 techniques: press **C** (or the View/Create button) while playing.
 
 ## Controls
 
@@ -44,6 +64,7 @@ pnpm e2e                                      # keyboard, controller, touch and 
 node e2e/finish.mjs starry-flock 3 60 5       # the autopilot plays a whole game: name, level, limit, speed
 node e2e/circuits.mjs 1 25                    # a full race on each circuit
 node e2e/look.mjs ink-koi 1 5,20 watercolor   # pictures in e2e/out: name, level, seconds, drawing
+node e2e/gallery.mjs snow-roll,jump-rope 6    # one sheet with several games: names, seconds, level
 node e2e/covers.mjs                           # takes the covers of the catalogue again
 ```
 
@@ -58,11 +79,18 @@ node e2e/covers.mjs                           # takes the covers of the catalogu
   `loud()` or `LOUD` always keep their colour: players and prizes.
 - `src/app.ts` runs the catalogue, the menus and the loop. If a computer is slow, it draws fewer dots, not fewer frames.
 
+### The party games
+
+The twenty games in `src/games/party/` share `src/engine/play.ts`: a `Play` reads one `Hand` (a direction, a button and
+a quick push to a side) from the keyboard, a controller, a finger or its own autopilot, and brings lives, words, sounds,
+the camera and the ending. `buddy.ts` builds the characters and their dances, `groove.ts` makes the music on the beat,
+and `shapes.ts` has flat figures and painted floors. A new one only writes `begin`, `step`, `pilot` and `hud`.
+
 ### Add a game
 
 1. Create `src/games/<id>.ts` that exports `create(context, selection)` and returns a `Session` (see
    `src/engine/game.ts`). Include an autopilot: it plays behind the menu and in the tests.
-2. Describe it in `src/games/index.ts`, with its texts in both languages.
+2. Describe it in `src/games/index.ts` (or `src/games/party/index.ts`), with its texts in both languages.
 3. Run `node e2e/covers.mjs <id>` after adding it to the list in that file.
 
 ### Add a circuit or a car
