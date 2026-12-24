@@ -1,0 +1,486 @@
+import type { GameInfo, GameModule, Session } from './engine/game';
+import { currentLanguage, integer, read, seconds, setLanguage, t, write, type Text } from './engine/i18n';
+import { Input, PAD } from './engine/input';
+import { dispose } from './engine/kit';
+import { Sound } from './engine/sound';
+import { Stage } from './engine/stage';
+import { styleIds, styles, type StyleId } from './engine/styles';
+import { games } from './games';
+import { find, h } from './dom';
+
+const words = {
+  intro: {
+    en: 'Eight small games. Eight ways to draw a world by hand. All of them play with keyboard, controller or touch.',
+    es: 'Ocho juegos pequeños. Ocho maneras de dibujar un mundo a mano. Todos se juegan con teclado, control o dedo.',
+  },
+  hint: {
+    en: 'Arrows and Enter, or d-pad and A',
+    es: 'Flechas y Enter, o cruceta y A',
+  },
+  play: { en: 'Play', es: 'Jugar' },
+  again: { en: 'Play again', es: 'Otra vez' },
+  next: { en: 'Next', es: 'Siguiente' },
+  resume: { en: 'Continue', es: 'Seguir' },
+  restart: { en: 'Start over', es: 'Empezar de nuevo' },
+  paused: { en: 'Paused', es: 'En pausa' },
+  back: { en: 'All games', es: 'Todos los juegos' },
+  drawing: { en: 'Drawn in', es: 'Dibujado en' },
+  best: { en: 'Best', es: 'Mejor marca' },
+  record: { en: 'New best!', es: '¡Nueva mejor marca!' },
+  loading: { en: 'Sharpening the pencils…', es: 'Sacando punta…' },
+  strokes: { en: 'strokes', es: 'golpes' },
+  pause: { en: 'Pause', es: 'Pausa' },
+  change: { en: 'Change the drawing', es: 'Cambiar el dibujo' },
+  other: { en: 'Español', es: 'English' },
+  failed: {
+    en: 'This browser could not start 3D graphics (WebGL 2).',
+    es: 'Este navegador no pudo iniciar los gráficos 3D (WebGL 2).',
+  },
+} satisfies Record<string, Text>;
+
+const PLAYSTATION: Record<string, string> = {
+  A: '✕',
+  B: '○',
+  X: '□',
+  Y: '△',
+  LB: 'L1',
+  RB: 'R1',
+  LT: 'L2',
+  RT: 'R2',
+  START: 'Options',
+  BACK: 'Create',
+};
+
+const XBOX: Record<string, string> = { START: 'Start', BACK: 'View' };
+
+type State = 'catalogue' | 'loading' | 'ready' | 'playing' | 'paused' | 'over';
+
+/** The catalogue, the menus and the loop that runs whichever game is open. */
+export class App {
+  state: State = 'catalogue';
+  session: Session | undefined;
+  stage: Stage | undefined;
+  game: GameInfo | undefined;
+  style: StyleId = 'pencil';
+  level = 0;
+  choice = 0;
+  readonly input: Input;
+  readonly sound = new Sound();
+  private module: GameModule | undefined;
+  private last = 0;
+  private hudText = '';
+  private messageText = '';
+  private readonly catalogue = find('#catalogue', HTMLElement);
+  private readonly screen = find('#game', HTMLElement);
+  private readonly hud = find('#hud', HTMLElement);
+  private readonly menu = find('#menu', HTMLElement);
+  private readonly message = find('#message', HTMLElement);
+  private readonly map = find('#map', HTMLCanvasElement);
+
+  constructor() {
+    this.input = new Input(this.screen);
+    this.input.onDevice = () => {
+      if (this.state !== 'playing' && this.state !== 'catalogue') this.showMenu();
+    };
+    addEventListener('hashchange', () => void this.route());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.pause();
+    });
+    addEventListener('blur', () => this.pause());
+  }
+
+  open() {
+    void this.route();
+    requestAnimationFrame(this.frame);
+  }
+
+  // ---------- pages
+
+  private async route() {
+    const [, id = '', level = '1'] = location.hash.split('/');
+    const game = games.find((g) => g.id === id);
+    document.documentElement.lang = currentLanguage();
+    if (!game) {
+      this.close();
+      return this.showCatalogue();
+    }
+    const wanted = Math.min(game.levels.length, Math.max(1, Number.parseInt(level) || 1)) - 1;
+    if (this.game === game && this.session && wanted === this.level && this.state !== 'catalogue') return;
+    this.level = wanted;
+    this.choice = Math.min(Number(read(`sketch-arcade:${game.id}:choice`)) || 0, (game.choices?.names.length ?? 1) - 1);
+    if (this.game !== game) this.style = game.style;
+    this.game = game;
+    this.state = 'loading';
+    this.catalogue.hidden = true;
+    this.screen.hidden = false;
+    document.title = `${t(game.title)} · Sketch Arcade`;
+    this.dress();
+    this.menu.replaceChildren(h('div', { className: 'card' }, h('p', {}, t(words.loading))));
+    this.hud.replaceChildren();
+    this.hudText = '';
+    try {
+      this.stage ??= new Stage(this.screen);
+    } catch {
+      this.menu.replaceChildren(h('div', { className: 'card' }, h('p', {}, t(words.failed)), this.backLink()));
+      return;
+    }
+    const module = await game.load();
+    if (this.game !== game) return; // the player already went somewhere else
+    this.module = module;
+    this.build();
+  }
+
+  private build() {
+    if (!this.module || !this.stage) return;
+    this.close();
+    this.session = this.module.create({ stage: this.stage, input: this.input, sound: this.sound }, this);
+    this.stage.style = this.style;
+    this.session.autopilot = this.session.demo = true;
+    this.session.reset();
+    this.map.hidden = !this.session.map;
+    this.state = 'ready';
+    this.showMenu();
+  }
+
+  private close() {
+    if (this.session) dispose(this.session.scene);
+    this.session = undefined;
+    this.sound.engine(60, 0);
+  }
+
+  private showCatalogue() {
+    this.state = 'catalogue';
+    this.game = undefined;
+    this.screen.hidden = true;
+    this.catalogue.hidden = false;
+    document.title = 'Sketch Arcade';
+    this.catalogue.replaceChildren(
+      h(
+        'header',
+        {},
+        h('h1', {}, 'Sketch Arcade'),
+        h('p', {}, t(words.intro)),
+        h('button', { className: 'language', onclick: () => this.switchLanguage() }, t(words.other)),
+      ),
+      h(
+        'div',
+        { className: 'sheets' },
+        ...games.map((game) => {
+          const style = styles[game.style];
+          const card = h(
+            'a',
+            { className: 'sheet', href: `#/${game.id}` },
+            h('img', { src: `./covers/${game.id}.jpg`, alt: '', width: 960, height: 600 }),
+            h('h2', {}, t(game.title)),
+            h('p', {}, t(game.tagline)),
+            h('small', {}, t(style.name)),
+          );
+          this.color(card, game.style);
+          return card;
+        }),
+      ),
+      h('footer', {}, t(words.hint)),
+    );
+  }
+
+  private switchLanguage() {
+    setLanguage(currentLanguage() === 'en' ? 'es' : 'en');
+    document.documentElement.lang = currentLanguage();
+    if (this.state === 'catalogue') this.showCatalogue();
+    else this.showMenu();
+  }
+
+  // ---------- menus
+
+  private color(element: HTMLElement, id: StyleId) {
+    const { paper, ink, accent, font } = styles[id];
+    element.style.setProperty('--paper', paper);
+    element.style.setProperty('--ink', ink);
+    element.style.setProperty('--accent', accent);
+    element.style.setProperty('--font', font);
+  }
+
+  private dress() {
+    this.color(this.screen, this.style);
+    if (this.stage) this.stage.style = this.style;
+  }
+
+  setStyle(id: StyleId) {
+    this.style = id;
+    this.dress();
+    if (this.state !== 'playing') this.showMenu();
+  }
+
+  private nextStyle() {
+    this.setStyle(styleIds[(styleIds.indexOf(this.style) + 1) % styleIds.length]);
+  }
+
+  private bestKey() {
+    return `sketch-arcade:${this.game?.id}:best:${this.level}`;
+  }
+
+  private score(value: number) {
+    if (this.game?.score === 'time') return seconds(value);
+    return this.game?.score === 'strokes' ? `${integer(value)} ${t(words.strokes)}` : integer(value);
+  }
+
+  private backLink() {
+    return h('a', { className: 'quiet', href: '#/' }, t(words.back));
+  }
+
+  private showMenu() {
+    const { game, state } = this;
+    if (!game || state === 'loading' || state === 'playing' || state === 'catalogue') return;
+    const result = this.session?.result;
+    const over = state === 'over' && result;
+    const best = Number(read(this.bestKey()));
+    const picking = state !== 'paused';
+    const more = over && result.won && this.level < game.levels.length - 1;
+    const isRecord = over && result.score !== undefined && result.score === best;
+    const card = h(
+      'div',
+      { className: 'card' },
+      h('h1', {}, t(over ? result.title : state === 'paused' ? words.paused : game.title)),
+      over && result.score !== undefined
+        ? h('p', { className: 'score' }, this.score(result.score), isRecord && h('em', {}, ` ${t(words.record)}`))
+        : h('p', {}, t(game.goal)),
+      picking && game.levels.length > 1 && this.levelPicker(game),
+      picking && game.choices && this.choicePicker(game.choices),
+      !over && this.help(game),
+      h(
+        'div',
+        { className: 'actions' },
+        more && h('button', { className: 'main', onclick: () => this.go(this.level + 1, true) }, t(words.next)),
+        h(
+          'button',
+          { className: more ? 'plain' : 'main', onclick: () => this.start() },
+          t(over ? words.again : state === 'paused' ? words.resume : words.play),
+        ),
+        state === 'paused' && h('button', { className: 'plain', onclick: () => this.restart() }, t(words.restart)),
+      ),
+      h(
+        'div',
+        { className: 'actions small' },
+        this.backLink(),
+        this.stylePicker(),
+        h('button', { className: 'quiet', onclick: () => this.switchLanguage() }, t(words.other)),
+        best > 0 && h('span', {}, `${t(words.best)}: ${this.score(best)}`),
+      ),
+    );
+    this.menu.replaceChildren(card);
+  }
+
+  private levelPicker(game: GameInfo) {
+    return h(
+      'div',
+      { className: 'levels' },
+      ...game.levels.map((name, i) => {
+        const button = h('button', { onclick: () => this.go(i) });
+        button.ariaPressed = String(i === this.level);
+        if (this.module?.drawLevel) {
+          const canvas = h('canvas', { width: 120, height: 90 });
+          const context = canvas.getContext('2d');
+          if (context) {
+            context.strokeStyle = context.fillStyle = styles[this.style].ink;
+            this.module.drawLevel(context, i);
+          }
+          button.append(canvas);
+        }
+        button.append(h('span', {}, t(name)));
+        return button;
+      }),
+    );
+  }
+
+  private choicePicker({ label, names }: NonNullable<GameInfo['choices']>) {
+    return h(
+      'p',
+      { className: 'choice' },
+      h('button', { className: 'plain', ariaLabel: '←', onclick: () => this.choose(-1) }, '‹'),
+      h('span', {}, `${t(label)}: `, h('b', {}, t(names[this.choice]))),
+      h('button', { className: 'plain', ariaLabel: '→', onclick: () => this.choose(1) }, '›'),
+    );
+  }
+
+  private stylePicker() {
+    const select = document.createElement('select');
+    select.onchange = () => this.setStyle(styleIds[select.selectedIndex]);
+    select.append(...styleIds.map((id) => new Option(t(styles[id].name), id, false, id === this.style)));
+    return h('label', {}, `${t(words.drawing)} `, select);
+  }
+
+  private help(game: GameInfo) {
+    const { device, playstation } = this.input;
+    if (device === 'touch') return h('p', { className: 'help' }, t(game.touch));
+    const pad = (text: string) =>
+      text.replace(/\{(\w+)\}/g, (_, name) => (playstation ? (PLAYSTATION[name] ?? name) : (XBOX[name] ?? name)));
+    const stick = currentLanguage() === 'es' ? 'Palanca' : 'Left stick';
+    const space = currentLanguage() === 'es' ? 'Espacio' : 'Space';
+    const rows = [
+      ...game.controls,
+      { action: words.pause, keys: 'Esc', pad: '{START}' },
+      { action: words.change, keys: 'C', pad: '{BACK}' },
+    ];
+    return h(
+      'dl',
+      { className: 'help' },
+      ...rows.flatMap((row) => [
+        h('dt', {}, t(row.action)),
+        h('dd', {}, device === 'pad' ? pad(row.pad).replace(/^L$/, stick) : row.keys.replace('Space', space)),
+      ]),
+    );
+  }
+
+  // ---------- playing
+
+  private go(level: number, play = false) {
+    if (!this.game) return;
+    this.level = level;
+    history.replaceState(null, '', `#/${this.game.id}/${level + 1}`);
+    this.build();
+    if (play) this.start();
+  }
+
+  private choose(step: number) {
+    const total = this.game?.choices?.names.length;
+    if (!total || !this.game) return;
+    this.choice = (this.choice + step + total) % total;
+    write(`sketch-arcade:${this.game.id}:choice`, String(this.choice));
+    this.build();
+  }
+
+  start() {
+    if (!this.session) return;
+    this.sound.wake();
+    if (this.state !== 'paused') {
+      this.session.autopilot = this.session.demo = false;
+      this.session.reset();
+    }
+    this.state = 'playing';
+    this.menu.replaceChildren();
+  }
+
+  private restart() {
+    this.state = 'ready';
+    this.start();
+  }
+
+  pause() {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    this.sound.engine(60, 0);
+    this.showMenu();
+  }
+
+  private finish() {
+    const { game, session } = this;
+    if (!game || !session?.result) return;
+    const { score } = session.result;
+    if (score !== undefined && !session.demo) {
+      const best = Number(read(this.bestKey()));
+      if (!best || (game.score === 'points' ? score > best : score < best)) write(this.bestKey(), String(score));
+    }
+    this.state = 'over';
+    this.sound.engine(60, 0);
+    this.showMenu();
+  }
+
+  private readMenuKeys() {
+    const { input } = this;
+    const active = document.activeElement;
+    const onControl =
+      active instanceof HTMLButtonElement || active instanceof HTMLSelectElement || active instanceof HTMLAnchorElement;
+    const step = (low: string, high: string, padLow: number, padHigh: number) =>
+      (input.hitButton(padHigh) || (!onControl && input.hitKey(high)) ? 1 : 0) -
+      (input.hitButton(padLow) || (!onControl && input.hitKey(low)) ? 1 : 0);
+    if (this.state === 'catalogue') {
+      const sheets = [...this.catalogue.querySelectorAll('a')];
+      const columns = Math.max(1, sheets.filter((sheet) => sheet.offsetTop === sheets[0].offsetTop).length);
+      const any = (key: string, button: number) => (input.hitKey(key) || input.hitButton(button) ? 1 : 0);
+      const by =
+        any('ArrowRight', PAD.RIGHT) -
+        any('ArrowLeft', PAD.LEFT) +
+        columns * (any('ArrowDown', PAD.DOWN) - any('ArrowUp', PAD.UP));
+      const at = sheets.findIndex((sheet) => sheet === active);
+      if (by) sheets[at < 0 ? 0 : Math.min(sheets.length - 1, Math.max(0, at + by))]?.focus();
+      if (input.hitButton(PAD.A) && at >= 0) sheets[at].click();
+      return;
+    }
+    if (this.state === 'loading' || !this.game) return;
+    if (input.hitButton(PAD.BACK) || input.hitKey('KeyC')) return this.nextStyle();
+    if (this.state === 'paused') {
+      if (
+        input.hitButton(PAD.A, PAD.START) ||
+        input.hitKey('Escape', 'KeyP') ||
+        (!onControl && input.hitKey('Enter', 'Space'))
+      )
+        this.start();
+      else if (input.hitButton(PAD.B)) location.hash = '#/';
+      return;
+    }
+    if (input.hitButton(PAD.A, PAD.START) || (!onControl && input.hitKey('Enter', 'Space'))) {
+      const more = this.state === 'over' && this.session?.result?.won && this.level < this.game.levels.length - 1;
+      return more ? this.go(this.level + 1, true) : this.start();
+    }
+    if (input.hitButton(PAD.B) || input.hitKey('Escape')) {
+      location.hash = '#/';
+      return;
+    }
+    const level = step('ArrowLeft', 'ArrowRight', PAD.LEFT, PAD.RIGHT);
+    const total = this.game.levels.length;
+    if (level && total > 1) return this.go((this.level + level + total) % total);
+    const choice = step('ArrowUp', 'ArrowDown', PAD.UP, PAD.DOWN);
+    if (choice) this.choose(choice);
+  }
+
+  private readonly frame = (now: number) => {
+    requestAnimationFrame(this.frame);
+    const dt = (now - this.last) / 1000;
+    this.last = now;
+    const { input, stage } = this;
+    input.capture = this.state !== 'catalogue';
+    input.poll();
+    if (this.state === 'playing') {
+      if (input.lost || input.hitButton(PAD.START) || input.hitKey('Escape', 'KeyP')) this.pause();
+      else if (input.hitButton(PAD.BACK) || input.hitKey('KeyC')) this.nextStyle();
+      if (input.hitKey('KeyM')) this.sound.muted = !this.sound.muted;
+    } else this.readMenuKeys();
+    const { session } = this;
+    if (!session || !stage || this.state === 'catalogue') return;
+    if (this.state !== 'paused') {
+      for (let left = Math.min(0.07, dt); left > 1e-5; left -= 1 / 60) session.update(Math.min(left, 1 / 60));
+      stage.paint.update(Math.min(0.07, dt));
+      if (session.result) {
+        if (this.state === 'playing') this.finish();
+        else if (this.state === 'ready') session.reset();
+      }
+    }
+    const roomForMenu = this.state !== 'playing' && this.state !== 'paused' && innerWidth > 1000;
+    stage.shift(roomForMenu ? 0.25 : 0);
+    this.menu.classList.toggle('aside', roomForMenu);
+    stage.render(session.scene, now / 1000);
+    stage.measure(dt);
+    this.showFacts(session);
+  };
+
+  private showFacts(session: Session) {
+    const facts = this.state === 'ready' ? [] : session.hud();
+    const text = facts.join('|');
+    if (text !== this.hudText) {
+      this.hudText = text;
+      while (this.hud.children.length > facts.length) this.hud.lastChild?.remove();
+      while (this.hud.children.length < facts.length) this.hud.append(h('span'));
+      facts.forEach((fact, i) => {
+        if (this.hud.children[i].textContent !== fact) this.hud.children[i].textContent = fact;
+      });
+    }
+    const message = this.state === 'playing' ? (session.message?.() ?? '') : '';
+    if (message !== this.messageText) this.message.textContent = this.messageText = message;
+    const canvas = this.map.getContext('2d');
+    if (session.map && canvas) {
+      canvas.clearRect(0, 0, 340, 292);
+      canvas.strokeStyle = canvas.fillStyle = styles[this.style].ink;
+      session.map(canvas);
+    }
+  }
+}

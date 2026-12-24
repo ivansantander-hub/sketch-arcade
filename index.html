@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Eight small 3D browser games, each drawn with a different technique." />
+    <meta property="og:title" content="Sketch Arcade" />
+    <meta property="og:description" content="Eight small 3D browser games, each drawn with a different technique." />
+    <link rel="icon" href="./icon.svg" />
+    <title>Sketch Arcade</title>
+  </head>
+  <body>
+    <main id="catalogue"></main>
+    <section id="game" hidden>
+      <div id="hud"></div>
+      <canvas id="map" width="340" height="292"></canvas>
+      <div id="message" aria-live="polite"></div>
+      <div id="menu"></div>
+    </section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
