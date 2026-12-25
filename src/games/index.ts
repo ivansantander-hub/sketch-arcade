@@ -13,19 +13,23 @@ export const originals: readonly GameInfo[] = [
     style: 'pencil',
     title: { en: 'Toy Racers', es: 'Carritos' },
     tagline: {
-      en: 'Die-cast cars, orange track and loops in a giant house.',
-      es: 'Carritos de metal, pista naranja y loopings en una casa gigante.',
+      en: 'They took your car. Climb the List, race by race, through a giant house.',
+      es: 'Te quitaron tu carro. Sube por la Lista, carrera a carrera, en una casa gigante.',
     },
     goal: {
       en: 'Three laps against five rivals. Hold a drift and let go for a turbo; paint puddles give one too.',
       es: 'Tres vueltas contra cinco rivales. Derrapa y suelta para soltar un turbo; los charcos de pintura también dan uno.',
     },
-    touch: { en: 'Drag to steer. The car accelerates by itself.', es: 'Arrastra para girar. El carro acelera solo.' },
+    touch: {
+      en: 'Drag to steer. The car accelerates by itself; tap for nitro.',
+      es: 'Arrastra para girar. El carro acelera solo; toca para usar el nitro.',
+    },
     controls: [
       { action: steer, keys: '← →', pad: 'L' },
       { action: { en: 'Accelerate', es: 'Acelerar' }, keys: '↑', pad: '{RT} / {A}' },
       { action: { en: 'Brake', es: 'Frenar' }, keys: '↓', pad: '{LT} / {B}' },
       { action: { en: 'Drift', es: 'Derrapar' }, keys: 'Space', pad: '{X} / {RB}' },
+      { action: { en: 'Nitro', es: 'Nitro' }, keys: 'Shift / N', pad: '{Y} / {LB}' },
     ],
     score: 'time',
     levels: circuits,

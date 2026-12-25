@@ -1420,10 +1420,11 @@ export interface Car {
   wheels: { hub: Group; tyre: Mesh; radius: number; front: boolean }[];
 }
 
-export function buildCar(index: number): Car {
+/** @param paint Another colour for the body, instead of its own. */
+export function buildCar(index: number, paint?: number): Car {
   const model = MODELS[index % MODELS.length];
   const kit = new Kit();
-  model.body(kit, model.paint);
+  model.body(kit, paint || model.paint);
   kit.box(0, 0.3, 0, 1.5, 0.16, 3.6, DARK);
   const group = new Group();
   group.add(kit.build(LOUD));
@@ -1437,6 +1438,6 @@ export function buildCar(index: number): Car {
       return { hub, tyre, radius: spec[0], front: spec === model.front };
     }),
   );
-  return { group, paint: model.paint, wheels };
+  return { group, paint: paint || model.paint, wheels };
 }
 export const CAR_COUNT = MODELS.length;

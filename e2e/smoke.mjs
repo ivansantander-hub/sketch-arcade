@@ -123,7 +123,8 @@ const catalogue = async () => {
 };
 
 const controls = async (game) => {
-  const p = await page(`#/${game}`);
+  // Toy Racers opens its career; with a level it is a single race. e2e/career.mjs plays the career
+  const p = await page(`#/${game}${game === 'toy-racers' ? '/1' : ''}`);
   await ready(p);
   await p.evaluate(() => window.testPad.plug());
   await wait(p, 120);

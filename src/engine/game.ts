@@ -33,6 +33,8 @@ export interface Session {
   message?(): string;
   /** Draws a small map in a 340 × 292 canvas. */
   map?(canvas: CanvasRenderingContext2D): void;
+  /** Draws dials in a 260 × 230 canvas. */
+  gauge?(canvas: CanvasRenderingContext2D, accent: string): void;
   /** Puts everything back at the start. */
   reset(): void;
   update(dt: number): void;
@@ -43,8 +45,40 @@ export interface Selection {
   choice: number;
 }
 
+/** What a game with its own screens can ask from the application. */
+export interface StoryHost {
+  /** Where the game puts its screens. */
+  readonly panel: HTMLElement;
+  /** Share of the width that the picture moves to the right, to make room for a panel. */
+  shift: number;
+  ink(): string;
+  /** Leaves a session running behind the screens. */
+  show(session: Session): void;
+  /** Hands the session over to the player. */
+  play(session: Session): void;
+  toggleFullscreen(): void;
+  switchLanguage(): void;
+  exit(): void;
+}
+
+/** A game that starts like one from a shop: with its own title, story and saved progress. */
+export interface Story {
+  /** The rules of what is being played, for the pause. */
+  brief: Text | undefined;
+  open(): void;
+  close(): void;
+  /** Draws the current screen again: the language or the device has changed. */
+  refresh(): void;
+  /** Runs in every frame in which nobody is playing. */
+  update(dt: number): void;
+  finished(): void;
+  abandoned(): void;
+}
+
 export interface GameModule {
   create(context: Context, selection: Selection): Session;
+  /** With it, the catalogue opens the story; an address with a level still opens that level alone. */
+  story?(context: Context, host: StoryHost): Story;
   /** Draws the button of a level in a 120 × 90 canvas. */
   drawLevel?(canvas: CanvasRenderingContext2D, level: number): void;
 }

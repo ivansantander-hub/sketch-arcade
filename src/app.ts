@@ -1,4 +1,4 @@
-import type { GameInfo, GameModule, Session } from './engine/game';
+import type { GameInfo, GameModule, Session, Story, StoryHost } from './engine/game';
 import { currentLanguage, integer, read, seconds, setLanguage, t, write, type Text } from './engine/i18n';
 import { Input, PAD } from './engine/input';
 import { dispose } from './engine/kit';
@@ -22,6 +22,7 @@ const words = {
   play: { en: 'Play', es: 'Jugar' },
   again: { en: 'Play again', es: 'Otra vez' },
   next: { en: 'Next', es: 'Siguiente' },
+  leave: { en: 'Leave the race', es: 'Dejar la carrera' },
   resume: { en: 'Continue', es: 'Seguir' },
   restart: { en: 'Start over', es: 'Empezar de nuevo' },
   paused: { en: 'Paused', es: 'En pausa' },
@@ -56,7 +57,7 @@ const PLAYSTATION: Record<string, string> = {
 
 const XBOX: Record<string, string> = { START: 'Start', BACK: 'View' };
 
-type State = 'catalogue' | 'loading' | 'ready' | 'playing' | 'paused' | 'over';
+type State = 'catalogue' | 'loading' | 'ready' | 'playing' | 'paused' | 'over' | 'story';
 
 /** The catalogue, the menus and the loop that runs whichever game is open. */
 export class App {
@@ -69,6 +70,8 @@ export class App {
   choice = 0;
   readonly input: Input;
   readonly sound = new Sound();
+  story: Story | undefined;
+  private storyShift = 0;
   private module: GameModule | undefined;
   private last = 0;
   private hudText = '';
@@ -79,13 +82,19 @@ export class App {
   private readonly menu = find('#menu', HTMLElement);
   private readonly message = find('#message', HTMLElement);
   private readonly map = find('#map', HTMLCanvasElement);
+  private readonly gauge = find('#gauge', HTMLCanvasElement);
   private readonly fullscreen = find('#fullscreen', HTMLButtonElement);
 
   constructor() {
     this.input = new Input(this.screen);
     this.input.onDevice = () => {
-      if (this.state !== 'playing' && this.state !== 'catalogue') this.showMenu();
+      if (this.state === 'story') this.story?.refresh();
+      else if (this.state !== 'playing' && this.state !== 'catalogue') this.showMenu();
     };
+    // a key that is held down does not run through several screens
+    this.menu.addEventListener('keydown', (e) => {
+      if (e.repeat && /^(Enter|Space)$/.test(e.code)) e.preventDefault();
+    });
     addEventListener('hashchange', () => void this.route());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.pause();
@@ -122,7 +131,7 @@ export class App {
   // ---------- pages
 
   private async route() {
-    const [, id = '', level = '1'] = location.hash.split('/');
+    const [, id = '', level] = location.hash.split('/');
     const game = games.find((g) => g.id === id);
     document.documentElement.lang = currentLanguage();
     this.fullscreen.ariaLabel = this.fullscreen.title = `${t(words.fullscreen)} (F)`;
@@ -130,8 +139,10 @@ export class App {
       this.close();
       return this.showCatalogue();
     }
-    const wanted = Math.min(game.levels.length, Math.max(1, Number.parseInt(level) || 1)) - 1;
-    if (this.game === game && this.session && wanted === this.level && this.state !== 'catalogue') return;
+    const wanted = Math.min(game.levels.length, Math.max(1, Number.parseInt(level ?? '1') || 1)) - 1;
+    const same = this.game === game && this.session && this.state !== 'catalogue';
+    if (same && (this.story ? level === undefined : wanted === this.level)) return;
+    this.close();
     this.level = wanted;
     this.choice = Math.min(Number(read(`sketch-arcade:${game.id}:choice`)) || 0, (game.choices?.names.length ?? 1) - 1);
     if (this.game !== game) this.style = game.style;
@@ -153,7 +164,49 @@ export class App {
     const module = await game.load();
     if (this.game !== game) return; // the player already went somewhere else
     this.module = module;
-    this.build();
+    if (level === undefined && module.story) this.openStory(module.story);
+    else this.build();
+  }
+
+  /** The game brings its own screens; the application only runs its races. */
+  private openStory(create: NonNullable<GameModule['story']>) {
+    if (!this.stage) return;
+    const app = this;
+    const host: StoryHost = {
+      panel: this.menu,
+      get shift() {
+        return app.storyShift;
+      },
+      set shift(share: number) {
+        app.storyShift = share;
+      },
+      ink: () => styles[this.style].ink,
+      show: (session) => {
+        this.useSession(session);
+        session.autopilot = session.demo = true;
+        session.reset();
+      },
+      play: (session) => {
+        this.useSession(session);
+        this.state = 'ready';
+        this.start();
+      },
+      toggleFullscreen: () => this.toggleFullscreen(),
+      switchLanguage: () => this.switchLanguage(),
+      exit: () => (location.hash = '#/'),
+    };
+    this.story = create({ stage: this.stage, input: this.input, sound: this.sound }, host);
+    this.state = 'story';
+    this.menu.classList.add('story');
+    this.menu.classList.remove('aside');
+    this.map.hidden = this.gauge.hidden = true;
+    this.story.open();
+  }
+
+  private useSession(session: Session) {
+    if (this.session !== session) this.drop();
+    this.session = session;
+    if (this.stage) this.stage.style = this.style;
   }
 
   private build() {
@@ -163,12 +216,18 @@ export class App {
     this.stage.style = this.style;
     this.session.autopilot = this.session.demo = true;
     this.session.reset();
-    this.map.hidden = !this.session.map;
     this.state = 'ready';
     this.showMenu();
   }
 
   private close() {
+    this.story?.close();
+    this.story = undefined;
+    this.menu.classList.remove('story');
+    this.drop();
+  }
+
+  private drop() {
     if (this.session) dispose(this.session.scene);
     this.session = undefined;
     this.sound.engine(60, 0);
@@ -215,6 +274,7 @@ export class App {
     document.documentElement.lang = currentLanguage();
     this.fullscreen.ariaLabel = this.fullscreen.title = `${t(words.fullscreen)} (F)`;
     if (this.state === 'catalogue') this.showCatalogue();
+    else if (this.state === 'story') this.story?.refresh();
     else this.showMenu();
   }
 
@@ -236,7 +296,8 @@ export class App {
   setStyle(id: StyleId) {
     this.style = id;
     this.dress();
-    if (this.state !== 'playing') this.showMenu();
+    if (this.state === 'story') this.story?.refresh();
+    else if (this.state !== 'playing') this.showMenu();
   }
 
   private nextStyle() {
@@ -258,7 +319,7 @@ export class App {
 
   private showMenu() {
     const { game, state } = this;
-    if (!game || state === 'loading' || state === 'playing' || state === 'catalogue') return;
+    if (!game || state === 'story' || state === 'loading' || state === 'playing' || state === 'catalogue') return;
     const result = this.session?.result;
     const over = state === 'over' && result;
     const best = Number(read(this.bestKey()));
@@ -271,7 +332,7 @@ export class App {
       h('h1', {}, t(over ? result.title : state === 'paused' ? words.paused : game.title)),
       over && result.score !== undefined
         ? h('p', { className: 'score' }, this.score(result.score), isRecord && h('em', {}, ` ${t(words.record)}`))
-        : h('p', {}, t(game.goal)),
+        : h('p', {}, t(this.story?.brief ?? game.goal)),
       picking && game.levels.length > 1 && this.levelPicker(game),
       picking && game.choices && this.choicePicker(game.choices),
       !over && this.help(game),
@@ -285,6 +346,7 @@ export class App {
           t(over ? words.again : state === 'paused' ? words.resume : words.play),
         ),
         state === 'paused' && h('button', { className: 'plain', onclick: () => this.restart() }, t(words.restart)),
+        this.story && h('button', { className: 'plain', onclick: () => this.leaveRace() }, t(words.leave)),
       ),
       h(
         'div',
@@ -295,7 +357,7 @@ export class App {
         best > 0 && h('span', {}, `${t(words.best)}: ${this.score(best)}`),
       ),
     );
-    this.menu.replaceChildren(card);
+    this.menu.replaceChildren(this.story ? h('div', { className: 'full title' }, card) : card);
   }
 
   private levelPicker(game: GameInfo) {
@@ -395,6 +457,12 @@ export class App {
     this.start();
   }
 
+  /** Back to the screens of the story, without a result. */
+  private leaveRace() {
+    this.state = 'story';
+    this.story?.abandoned();
+  }
+
   pause() {
     if (this.state !== 'playing') return;
     this.state = 'paused';
@@ -405,6 +473,13 @@ export class App {
   private finish() {
     const { game, session } = this;
     if (!game || !session?.result) return;
+    if (this.story) {
+      this.state = 'story';
+      this.sound.engine(60, 0);
+      session.autopilot = session.demo = true;
+      this.story.finished();
+      return;
+    }
     const { score } = session.result;
     if (score !== undefined && !session.demo) {
       const best = Number(read(this.bestKey()));
@@ -453,7 +528,10 @@ export class App {
         (!onControl && input.hitKey('Enter', 'Space'))
       )
         this.start();
-      else if (input.hitButton(PAD.B)) location.hash = '#/';
+      else if (input.hitButton(PAD.B)) {
+        if (this.story) this.leaveRace();
+        else location.hash = '#/';
+      }
       return;
     }
     if (input.hitButton(PAD.A, PAD.START) || (!onControl && input.hitKey('Enter', 'Space'))) {
@@ -482,6 +560,10 @@ export class App {
       if (input.lost || input.hitButton(PAD.START) || input.hitKey('Escape', 'KeyP')) this.pause();
       else if (input.hitButton(PAD.BACK) || input.hitKey('KeyC')) this.nextStyle();
       if (input.hitKey('KeyM')) this.sound.muted = !this.sound.muted;
+    } else if (this.state === 'story') {
+      if (input.hitButton(PAD.BACK) || input.hitKey('KeyC')) this.nextStyle();
+      if (input.hitKey('KeyM')) this.sound.muted = !this.sound.muted;
+      this.story?.update(Math.min(0.07, dt));
     } else this.readMenuKeys();
     const { session } = this;
     if (!session || !stage || this.state === 'catalogue') return;
@@ -493,8 +575,11 @@ export class App {
         else if (this.state === 'ready') session.reset();
       }
     }
-    const roomForMenu = this.state !== 'playing' && this.state !== 'paused' && innerWidth > 1000;
-    stage.shift(roomForMenu ? 0.25 : 0);
+    const playing = this.state === 'playing' || this.state === 'paused';
+    const roomForMenu = !this.story && this.state !== 'playing' && this.state !== 'paused' && innerWidth > 1000;
+    stage.shift(roomForMenu ? 0.25 : this.story && !playing && innerWidth > innerHeight * 1.25 ? this.storyShift : 0);
+    this.map.hidden = !session.map || this.state === 'story';
+    this.gauge.hidden = !session.gauge || !playing;
     this.menu.classList.toggle('aside', roomForMenu);
     stage.render(session.scene, now / 1000);
     stage.measure(dt);
@@ -502,7 +587,7 @@ export class App {
   };
 
   private showFacts(session: Session) {
-    const facts = this.state === 'ready' ? [] : session.hud();
+    const facts = this.state === 'ready' || this.state === 'story' ? [] : session.hud();
     const text = facts.join('|');
     if (text !== this.hudText) {
       this.hudText = text;
@@ -519,6 +604,13 @@ export class App {
       canvas.clearRect(0, 0, 340, 292);
       canvas.strokeStyle = canvas.fillStyle = styles[this.style].ink;
       session.map(canvas);
+    }
+    const dial = this.gauge.getContext('2d');
+    if (session.gauge && dial && !this.gauge.hidden) {
+      dial.clearRect(0, 0, 260, 230);
+      dial.strokeStyle = dial.fillStyle = styles[this.style].ink;
+      dial.font = `34px ${styles[this.style].font}`;
+      session.gauge(dial, styles[this.style].accent);
     }
   }
 }

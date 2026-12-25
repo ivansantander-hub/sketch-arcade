@@ -7,36 +7,36 @@ games: shapes, textures, drawings and sounds are all made by code while you play
 
 ![Catalogue](docs/catalogue.png)
 
-| Game                | Drawn in       | What you do                                                                             |
-| ------------------- | -------------- | --------------------------------------------------------------------------------------- |
-| Toy Racers          | Pencil         | Race 25 die-cast cars on 25 plastic tracks with loops and jumps, through 12 giant rooms |
-| Paper Plane         | Watercolour    | Glide through twelve rings over an island town and give it back its colours             |
-| Ink Koi             | Brush and ink  | Swim up a river, leap over logs, collect lanterns and become a dragon                   |
-| Starry Flock        | Oil paint      | Be the sheepdog and drive every sheep into the pen                                      |
-| Blackboard Golf     | Chalk          | Nine holes of mini golf over a lesson that nobody wiped off                             |
-| Blueprint Tower     | Blueprint      | Drop each floor exactly on top of the last one                                          |
-| Pop Monster         | Screen print   | Flatten a cardboard city in ninety seconds                                              |
-| Rainbow Dragon      | Scratch art    | Eat stars, grow, and do not touch your own tail                                         |
-| The Floor Is Lava   | Crayon         | Hop over cushions to the sofa before they sink                                          |
-| Freeze Party        | Sequins        | Dance for stars and be a statue when the music stops                                    |
-| Fake Flamingo       | Pastel         | Copy the flock before the crocodile opens its eyes                                      |
-| Shh, Shark!         | Mosaic         | Collect pearls and hide in the seaweed                                                  |
-| Firefly Shapes      | Light painting | Trace figures in the air from lamp to lamp                                              |
-| Tiger Spotter       | Cut paper      | Photograph the tigers that hide in the jungle                                           |
-| Four Birds          | Stained glass  | Repeat a melody of colours that keeps growing                                           |
-| Party Train         | Felt           | Switch tracks, pick up the animals and whistle at the cow                               |
-| Captain Whiskers    | Comic          | Fly over the city and catch raining kittens                                             |
-| Robot Rhythm        | Beads          | Hit the arrows on the beat                                                              |
-| The Sleeping Giant  | Engraving      | Tiptoe to his bed and stay still when he looks                                          |
-| Jump Rope           | Markers        | Jump in time and do tricks in the air                                                   |
-| Stomp, Mama!        | Cave painting  | Carry eggs to the nest, dodge the volcano, scare the thieves                            |
-| Moon Bounce         | Spray paint    | Bounce up to the space station                                                          |
-| Ninja Walls         | Woodblock      | Jump, slide, dodge and slice down the dojo path                                         |
-| Hot, Cold, Gold     | Old map        | Follow the hints of a parrot and dig                                                    |
-| Snowball            | Knitting       | Roll over everything until the village sticks to you                                    |
-| Hungry Monsters     | Pointillism    | Throw each dish to the monster that dreams of it                                        |
-| Picky Frog          | Finger paint   | Jump to the right shape, colour or number                                               |
-| Four-Second Mansion | Shadow theatre | A tiny challenge behind every curtain                                                   |
+| Game                | Drawn in       | What you do                                                                                |
+| ------------------- | -------------- | ------------------------------------------------------------------------------------------ |
+| Toy Racers          | Pencil         | A career with a story: 25 cars, 25 tracks, five bosses, nitro, a garage and a robot vacuum |
+| Paper Plane         | Watercolour    | Glide through twelve rings over an island town and give it back its colours                |
+| Ink Koi             | Brush and ink  | Swim up a river, leap over logs, collect lanterns and become a dragon                      |
+| Starry Flock        | Oil paint      | Be the sheepdog and drive every sheep into the pen                                         |
+| Blackboard Golf     | Chalk          | Nine holes of mini golf over a lesson that nobody wiped off                                |
+| Blueprint Tower     | Blueprint      | Drop each floor exactly on top of the last one                                             |
+| Pop Monster         | Screen print   | Flatten a cardboard city in ninety seconds                                                 |
+| Rainbow Dragon      | Scratch art    | Eat stars, grow, and do not touch your own tail                                            |
+| The Floor Is Lava   | Crayon         | Hop over cushions to the sofa before they sink                                             |
+| Freeze Party        | Sequins        | Dance for stars and be a statue when the music stops                                       |
+| Fake Flamingo       | Pastel         | Copy the flock before the crocodile opens its eyes                                         |
+| Shh, Shark!         | Mosaic         | Collect pearls and hide in the seaweed                                                     |
+| Firefly Shapes      | Light painting | Trace figures in the air from lamp to lamp                                                 |
+| Tiger Spotter       | Cut paper      | Photograph the tigers that hide in the jungle                                              |
+| Four Birds          | Stained glass  | Repeat a melody of colours that keeps growing                                              |
+| Party Train         | Felt           | Switch tracks, pick up the animals and whistle at the cow                                  |
+| Captain Whiskers    | Comic          | Fly over the city and catch raining kittens                                                |
+| Robot Rhythm        | Beads          | Hit the arrows on the beat                                                                 |
+| The Sleeping Giant  | Engraving      | Tiptoe to his bed and stay still when he looks                                             |
+| Jump Rope           | Markers        | Jump in time and do tricks in the air                                                      |
+| Stomp, Mama!        | Cave painting  | Carry eggs to the nest, dodge the volcano, scare the thieves                               |
+| Moon Bounce         | Spray paint    | Bounce up to the space station                                                             |
+| Ninja Walls         | Woodblock      | Jump, slide, dodge and slice down the dojo path                                            |
+| Hot, Cold, Gold     | Old map        | Follow the hints of a parrot and dig                                                       |
+| Snowball            | Knitting       | Roll over everything until the village sticks to you                                       |
+| Hungry Monsters     | Pointillism    | Throw each dish to the monster that dreams of it                                           |
+| Picky Frog          | Finger paint   | Jump to the right shape, colour or number                                                  |
+| Four-Second Mansion | Shadow theatre | A tiny challenge behind every curtain                                                      |
 
 Any game can be drawn in any of the 28 techniques: press **C** (or the View/Create button) while playing.
 
@@ -61,6 +61,7 @@ These use the Chrome that is installed on the computer, so run them locally (mac
 ```sh
 pnpm build
 pnpm e2e                                      # keyboard, controller, touch and pause in every game
+node e2e/career.mjs                           # the career of Toy Racers from the studio logo to the ending
 node e2e/finish.mjs starry-flock 3 60 5       # the autopilot plays a whole game: name, level, limit, speed
 node e2e/circuits.mjs 1 25                    # a full race on each circuit
 node e2e/look.mjs ink-koi 1 5,20 watercolor   # pictures in e2e/out: name, level, seconds, drawing
@@ -85,6 +86,20 @@ The twenty games in `src/games/party/` share `src/engine/play.ts`: a `Play` read
 a quick push to a side) from the keyboard, a controller, a finger or its own autopilot, and brings lives, words, sounds,
 the camera and the ending. `buddy.ts` builds the characters and their dances, `groove.ts` makes the music on the beat,
 and `shapes.ts` has flat figures and painted floors. A new one only writes `begin`, `step`, `pilot` and `hud`.
+
+### The career of Toy Racers
+
+`#/toy-racers` opens a whole game: the logo of the studio (Modo 7), a loading screen, the title, a story, the choice of a
+first car and the way up the List. `#/toy-racers/<level>` is still a single race with any car, for practice and tests.
+
+- `career/events.ts` says what is raced on each track (race, knockout, against the clock, drift show, vacuum chase or
+  duel), `career/garage.ts` how good each car is and how it is won, and `career/story.ts` has every line in both languages.
+- `career/rules.ts` sets rivals and goals. The tests race every event with the parts expected in its chapter, so a change
+  that makes one impossible does not pass.
+- `career/progress.ts` holds stars, coins and cars, and saves them in the browser. The first goal is to open all 25 tracks:
+  one star opens the next one, and a boss asks for eight.
+- `career/career.ts` has the screens. A game gets its own screens by exporting `story` (see `Story` in
+  `src/engine/game.ts`); the application keeps running its races, the pause and the controls.
 
 ### Add a game
 

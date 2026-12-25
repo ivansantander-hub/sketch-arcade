@@ -7,6 +7,7 @@ export class Sound {
 
   /** Browsers only allow sound after a click, a key or a touch. */
   wake() {
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     try {
       this.context ??= new AudioContext();
       void this.context.resume();

@@ -12,7 +12,7 @@
     "test": "vitest run",
     "format": "prettier --write .",
     "check": "tsc --noEmit && prettier --check . && vitest run && vite build",
-    "e2e": "node e2e/smoke.mjs"
+    "e2e": "node e2e/smoke.mjs && node e2e/career.mjs"
   },
   "dependencies": {
     "@fontsource/bangers": "^5.3.1",

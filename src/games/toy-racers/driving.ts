@@ -25,13 +25,26 @@ export interface Racer {
   finished: number;
   lane: number;
   pace: number;
+  /** How well a rival holds a bend. */
+  hold: number;
 }
 
-export const newRacer = (distance: number, side: number, lane = 0, pace = 0): Racer => ({
+/** What makes one car different from another. */
+export interface Tune {
+  top: number;
+  push: number;
+  grip: number;
+  /** Seconds of nitro in a full tank. */
+  tank: number;
+}
+export const STOCK: Tune = { top: 49, push: 34, grip: 1, tank: 0 };
+
+export const newRacer = (distance: number, side: number, lane = 0, pace = 0, hold = 116): Racer => ({
   distance,
   side,
   lane,
   pace,
+  hold,
   height: 0,
   angle: 0,
   speed: 0,
@@ -88,7 +101,7 @@ function advance(car: Racer, track: Track, dt: number) {
   return hard;
 }
 
-export function drive(car: Racer, track: Track, pedals: Pedals, dt: number): Events {
+export function drive(car: Racer, track: Track, pedals: Pedals, dt: number, tune = STOCK): Events {
   const events: Events = { scrape: false, landed: false, turbo: 0 };
   const here = track.at(car.distance);
   car.steer += (pedals.steer - car.steer) * Math.min(1, dt * 10);
@@ -105,10 +118,10 @@ export function drive(car: Racer, track: Track, pedals: Pedals, dt: number): Eve
     car.drift = 0;
   }
 
-  const top = 49 + (car.boost > 0 ? 17 : 0);
+  const top = tune.top + (car.boost > 0 ? 17 : 0);
   if (!car.airborne) {
     if (pedals.gas && car.speed < top)
-      car.speed += (car.boost > 0 ? 70 : 34) * pedals.gas * (1 - (Math.max(0, car.speed) / top) * 0.72) * dt;
+      car.speed += (car.boost > 0 ? 70 : tune.push) * pedals.gas * (1 - (Math.max(0, car.speed) / top) * 0.72) * dt;
     if (pedals.brake) car.speed -= (car.speed > 0 ? 62 : 20) * pedals.brake * dt;
     if (!pedals.gas && !pedals.brake) car.speed -= car.speed * 0.8 * dt;
     if (car.speed > top) car.speed -= (car.speed - top) * 2.4 * dt;
@@ -117,7 +130,7 @@ export function drive(car: Racer, track: Track, pedals: Pedals, dt: number): Eve
     car.speed = Math.max(car.speed, -10);
 
     const grip = clamp(car.speed / 16, -1, 1);
-    let turn = car.steer * 1.55;
+    let turn = car.steer * 1.55 * tune.grip;
     if (car.drift) {
       // the drift goes on by itself; the stick opens or closes it
       turn = car.drift * 1.15 + car.steer * 1.25;
@@ -125,7 +138,7 @@ export function drive(car: Racer, track: Track, pedals: Pedals, dt: number): Eve
     } else car.angle -= car.angle * (1 - Math.min(1, Math.abs(car.steer) * 1.4)) * 3.2 * dt;
     car.angle += turn * grip * dt;
     // the rails guide the car through part of each bend; the rest is up to the driver
-    car.angle -= car.speed * here.k * (car.drift ? 0.62 : 0.4) * dt;
+    car.angle -= car.speed * here.k * (car.drift ? 0.62 : 1 - 0.6 * tune.grip) * dt;
     if (here.loop) car.angle -= car.angle * 5 * dt;
   }
   car.angle = clamp(car.angle, -0.8, 0.8);
@@ -156,7 +169,7 @@ export function driveRival(
   const bend = track.sharpest(car.distance + 4, car.distance + 26);
   const gap = leader.distance - car.distance;
   const cruise = car.pace * (1 + clamp(gap / 220, -0.13, 0.17));
-  const goal = Math.min(cruise, Math.sqrt(116 / (bend + 0.001)));
+  const goal = Math.min(cruise, Math.sqrt(car.hold / (bend + 0.001)));
   car.speed += clamp(goal - car.speed, -44 * dt, 25 * dt);
   if (track.at(car.distance).loop) car.speed = Math.max(car.speed, 30);
   let lane = car.lane + Math.sin(clock * 0.6 + car.lane * 3) * 1.1;
