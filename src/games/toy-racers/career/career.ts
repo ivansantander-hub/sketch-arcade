@@ -10,7 +10,7 @@ import { cars, circuits } from '../names';
 import { Race, type Setup } from '../race';
 import { drawPortrait } from './cast';
 import { BOSS_STARS, EVENTS, modeNames, modeRules } from './events';
-import { CARS, MAX_UPGRADE, PAINTS, PARTS, STARTERS, tuneOf, type Part } from './garage';
+import { CARS, massOf, MAX_UPGRADE, PAINTS, PARTS, STARTERS, tuneOf, type Part } from './garage';
 import {
   buyCar,
   chapterStars,
@@ -78,6 +78,9 @@ const words = {
   passed: { en: 'Passed!', es: '¡Pasaste!' },
   time: { en: 'Time', es: 'Tiempo' },
   place: { en: 'Place', es: 'Puesto' },
+  weight: { en: 'Weight', es: 'Peso' },
+  damage: { en: 'Damage', es: 'Daños' },
+  fixed: { en: 'Windy is fixing it', es: 'Cuerda lo está arreglando' },
   points: { en: 'Points', es: 'Puntos' },
   coins: { en: 'Coins', es: 'Monedas' },
   opened: { en: 'New track', es: 'Pista nueva' },
@@ -472,7 +475,15 @@ export class Career implements Story {
         bar.style.setProperty('--all', String(Math.min(1, (base + extra) / 14)));
         return [h('span', {}, t(partNames[part])), bar];
       }),
+      h('span', {}, t(words.weight)),
+      this.weightBar(car),
     );
+  }
+
+  private weightBar(car: number) {
+    const bar = h('i', {});
+    bar.style.setProperty('--base', String(massOf(car) / 1.9));
+    return bar;
   }
 
   /** The first car: three to choose from, and the silhouettes of all the ones to come. */
@@ -829,6 +840,8 @@ export class Career implements Story {
             h('h1', {}, t(stars === 3 ? words.won : stars ? words.passed : words.lost)),
             h('p', { className: 'stars' }, starText(stars)),
             !caught && h('p', { className: 'score' }, fact),
+            outcome.damage >= 0.01 &&
+              h('p', {}, `${t(words.damage)}: ${integer(outcome.damage * 100)} % · ${t(words.fixed)}`),
             reward.coins > 0 && h('p', {}, `${t(words.coins)}: +${integer(reward.coins)}`),
             reward.opened !== undefined &&
               h(

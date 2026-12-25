@@ -391,7 +391,7 @@ p.help {
   position: absolute;
   left: 76px;
   bottom: 10px;
-  width: 174px;
+  width: 254px;
   height: 154px;
   pointer-events: none;
   filter: drop-shadow(0 0 3px var(--paper)) drop-shadow(0 0 6px var(--paper));
@@ -652,7 +652,7 @@ p.help {
   border-radius: 8px 5px 9px 4px;
   background:
     linear-gradient(var(--ink), var(--ink)) no-repeat 0 0 / calc(var(--base, 0) * 100%) 100%,
-    linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / calc(var(--all) * 100%) 100%;
+    linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / calc(var(--all, 0) * 100%) 100%;
 }
 .dots {
   display: flex;
@@ -864,7 +864,7 @@ p.help {
   }
   #gauge {
     left: 66px;
-    width: 120px;
+    width: 175px;
     height: 106px;
   }
 }

@@ -33,7 +33,7 @@ export interface Session {
   message?(): string;
   /** Draws a small map in a 340 × 292 canvas. */
   map?(canvas: CanvasRenderingContext2D): void;
-  /** Draws dials in a 260 × 230 canvas. */
+  /** Draws dials in a 380 × 230 canvas. */
   gauge?(canvas: CanvasRenderingContext2D, accent: string): void;
   /** Puts everything back at the start. */
   reset(): void;

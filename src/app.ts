@@ -552,6 +552,8 @@ export class App {
   private readonly frame = (now: number) => {
     requestAnimationFrame(this.frame);
     const dt = (now - this.last) / 1000;
+    // after a stall two frames can have the same time; nothing would move, and what was pressed would be lost
+    if (dt < 1e-4) return;
     this.last = now;
     const { input, stage } = this;
     input.capture = this.state !== 'catalogue';
@@ -607,7 +609,7 @@ export class App {
     }
     const dial = this.gauge.getContext('2d');
     if (session.gauge && dial && !this.gauge.hidden) {
-      dial.clearRect(0, 0, 260, 230);
+      dial.clearRect(0, 0, 380, 230);
       dial.strokeStyle = dial.fillStyle = styles[this.style].ink;
       dial.font = `34px ${styles[this.style].font}`;
       session.gauge(dial, styles[this.style].accent);

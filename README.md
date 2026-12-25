@@ -62,6 +62,7 @@ These use the Chrome that is installed on the computer, so run them locally (mac
 pnpm build
 pnpm e2e                                      # keyboard, controller, touch and pause in every game
 node e2e/career.mjs                           # the career of Toy Racers from the studio logo to the ending
+node e2e/crash.mjs                            # collisions and damage, with pictures
 node e2e/finish.mjs starry-flock 3 60 5       # the autopilot plays a whole game: name, level, limit, speed
 node e2e/circuits.mjs 1 25                    # a full race on each circuit
 node e2e/look.mjs ink-koi 1 5,20 watercolor   # pictures in e2e/out: name, level, seconds, drawing
@@ -96,6 +97,9 @@ first car and the way up the List. `#/toy-racers/<level>` is still a single race
   duel), `career/garage.ts` how good each car is and how it is won, and `career/story.ts` has every line in both languages.
 - `career/rules.ts` sets rivals and goals. The tests race every event with the parts expected in its chapter, so a change
   that makes one impossible does not pass.
+- `crash.ts` has the collisions and the damage. Cars exchange speed according to their weight; a hard blow spins them. Each
+  side breaks something: the front, the engine; the sides, grip and steering; the back, the nitro. Rivals break too, and a
+  plaster on the road mends the player. `wreck.ts` folds the metal and throws sparks, pieces and smoke.
 - `career/progress.ts` holds stars, coins and cars, and saves them in the browser. The first goal is to open all 25 tracks:
   one star opens the next one, and a boss asks for eight.
 - `career/career.ts` has the screens. A game gets its own screens by exporting `story` (see `Story` in

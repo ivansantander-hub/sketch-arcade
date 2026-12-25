@@ -62,6 +62,13 @@ export const CARS: readonly CareerCar[] = [
   car(7, 7, 8, 5, shop(3, 3100)), // Rally 88
   car(6, 8, 7, 5, boss(2)), // Safari Six
 ];
+/** Weight of each car: with more of it, a collision hurts and pushes less. In the same order. */
+const MASSES = [
+  1.1, 1.15, 0.85, 0.95, 1, 0.8, 1.2, 0.95, 1.1, 1.2, 1.6, 1.7, 0.65, 0.75, 0.8, 1.35, 1.15, 1, 1.6, 0.8, 1, 1.25, 0.9,
+  1.05, 1.5,
+] as const;
+export const massOf = (car: number) => MASSES[car] ?? 1;
+
 export const STARTERS = CARS.flatMap(({ origin }, i) => (origin.kind === 'starter' ? [i] : []));
 
 export const noUpgrades = (): Upgrades => ({ speed: 0, push: 0, grip: 0, nitro: 0 });

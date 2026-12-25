@@ -20,11 +20,14 @@ import { buildCar, type Car } from './cars';
 import type { Mode } from './career/events';
 import { Chain, clockTargets, drifter, driftTargets, lapsOf, type Rival, type Targets } from './career/rules';
 import { CIRCUITS } from './circuits';
+import { collide, hurt, impaired, repair, wear, type Zone } from './crash';
+import { massOf } from './career/garage';
 import { autopilot, drive, driveRival, newRacer, type Pedals, type Racer, type Tune } from './driving';
 import { buildPlace, WORLD } from './places';
 import { buildRibbon } from './ribbon';
 import { HALF, Track } from './track';
 import { buildVacuum, type Vacuum } from './vacuum';
+import { Bits, Bodywork } from './wreck';
 
 const PUDDLES = [0xe0492f, 0x9464c2, 0x3b8fd0, 0xef8fae, 0x57a94f];
 
@@ -52,6 +55,8 @@ export interface Outcome {
   time: number;
   points: number;
   bumpers: number;
+  /** 0 to 1. */
+  damage: number;
 }
 
 const INTRO = 3.6;
@@ -64,6 +69,8 @@ interface Entry {
   roll: number;
   pitch: number;
   out: boolean;
+  bodywork: Bodywork;
+  smoke: number;
 }
 
 export class Race implements Session {
@@ -86,6 +93,11 @@ export class Race implements Session {
   private intro = 0;
   private pull = 0;
   private close = 0;
+  private shake = 0;
+  private readonly bits: Bits;
+  private readonly patches: { mesh: Mesh; distance: number; side: number; wait: number }[];
+  private readonly flow = new Vector3();
+  private readonly contact = new Vector3();
   private readonly entries: Entry[];
   private readonly puddles: { mesh: Mesh; distance: number; side: number; wait: number }[];
   private readonly outline: [number, number][];
@@ -127,7 +139,16 @@ export class Race implements Session {
         new MeshBasicMaterial({ color: 0x3c3a40, ...LOUD }),
       );
       this.scene.add(car.group, shadow);
-      return { car, shadow, racer: newRacer(0, 0), roll: 0, pitch: 0, out: false };
+      return {
+        car,
+        shadow,
+        racer: newRacer(0, 0),
+        roll: 0,
+        pitch: 0,
+        out: false,
+        bodywork: new Bodywork(car),
+        smoke: 0,
+      };
     });
     if (chase) {
       this.vacuum = buildVacuum(setup.rivals[0]);
@@ -146,6 +167,8 @@ export class Race implements Session {
     this.puddles = [0.09, 0.2, 0.34, 0.45, 0.58, 0.69, 0.81, 0.92].map((at, i) =>
       this.puddle(this.freeSpot(at * this.track.length), i),
     );
+    this.bits = new Bits(this.scene);
+    this.patches = [0.27, 0.76].map((at, i) => this.patch(this.freeSpot(at * this.track.length), i ? 3.4 : -3.4));
     this.outline = this.track.samples.filter((_, i) => i % 4 === 0).map((s) => [s.p.x, s.p.z]);
     this.reset();
   }
@@ -175,6 +198,21 @@ export class Race implements Session {
     const mesh = new Mesh(new ShapeGeometry(shape), loud(PUDDLES[i % PUDDLES.length]));
     this.stand(mesh, distance, side, 0.12, 0);
     mesh.rotateX(-Math.PI / 2);
+    this.scene.add(mesh);
+    return { mesh, distance, side, wait: 0 };
+  }
+
+  /** A sticking plaster on the road: it mends whoever drives over it. */
+  private patch(distance: number, side: number) {
+    const mesh = new Kit()
+      .box(0, 0, 0, 1.5, 0.16, 4.2, 0xf0b58c)
+      .ball(0, 0.08, -2.1, 0.75, 0xf0b58c, 0.11)
+      .ball(0, 0.08, 2.1, 0.75, 0xf0b58c, 0.11)
+      .box(0, 0.1, 0, 1.3, 0.12, 1.5, 0xfff6e6)
+      .box(0, 0.2, 0, 0.32, 0.06, 1.1, 0xe0261c)
+      .box(0, 0.2, 0, 1, 0.07, 0.34, 0xe0261c)
+      .build(LOUD);
+    this.stand(mesh, distance, side, 0.1, 0.35);
     this.scene.add(mesh);
     return { mesh, distance, side, wait: 0 };
   }
@@ -224,7 +262,9 @@ export class Race implements Session {
         [0, -3, 2.8, -1, 1.2, 3.4][i],
         rival?.pace,
         rival?.hold,
+        massOf(i ? (rival?.car ?? 0) : this.setup.car),
       );
+      entry.bodywork.show(entry.racer.damage);
     });
     if (this.vacuum) this.vacuum.racer = newRacer(-40, 0, 0, this.setup.rivals[0].pace, this.setup.rivals[0].hold);
     this.result = this.outcome = undefined;
@@ -242,7 +282,9 @@ export class Race implements Session {
     this.bumpers = 3;
     this.safe = 0;
     this.groove?.reset();
-    for (const p of this.puddles) p.wait = 0;
+    for (const p of [...this.puddles, ...this.patches]) p.wait = 0;
+    this.bits.clear();
+    this.shake = 0;
     this.context.stage.paint.clear();
     this.context.stage.setColor(0, 0);
   }
@@ -336,6 +378,7 @@ export class Race implements Session {
     c.fill();
     c.textAlign = 'center';
     c.fillText(integer(Math.abs(speed) * 5), 130, 206);
+    this.drawDamage(c);
   }
 
   map(c: CanvasRenderingContext2D) {
@@ -358,6 +401,70 @@ export class Race implements Session {
       c.fill();
       c.stroke();
     }
+  }
+
+  /** The car from above: each side goes from paper to red. */
+  private drawDamage(c: CanvasRenderingContext2D) {
+    const { damage } = this.entries[0].racer;
+    c.save();
+    c.translate(322, 128);
+    c.lineWidth = 5;
+    c.lineJoin = 'round';
+    const zones: [Zone, [number, number][]][] = [
+      [
+        'front',
+        [
+          [-34, -52],
+          [-24, -78],
+          [24, -78],
+          [34, -52],
+          [18, -34],
+          [-18, -34],
+        ],
+      ],
+      [
+        'rear',
+        [
+          [-34, 56],
+          [-28, 78],
+          [28, 78],
+          [34, 56],
+          [18, 40],
+          [-18, 40],
+        ],
+      ],
+      [
+        'left',
+        [
+          [-34, -52],
+          [-18, -34],
+          [-18, 40],
+          [-34, 56],
+        ],
+      ],
+      [
+        'right',
+        [
+          [34, -52],
+          [18, -34],
+          [18, 40],
+          [34, 56],
+        ],
+      ],
+    ];
+    for (const [zone, line] of zones) {
+      const amount = damage[zone];
+      c.beginPath();
+      for (const point of line) c.lineTo(...point);
+      c.closePath();
+      // from cream through yellow to red
+      const hue = 48 - Math.min(1, amount * 1.2) * 44;
+      c.fillStyle = `hsl(${hue} ${amount < 0.02 ? 40 : 88}% ${amount < 0.02 ? 93 : 66 - amount * 20}%)`;
+      if (amount > 0.75 && Math.floor(this.clock * 5) % 2) c.fillStyle = '#fff';
+      c.fill();
+      c.stroke();
+    }
+    c.restore();
   }
 
   private pedals(): Pedals {
@@ -388,7 +495,8 @@ export class Race implements Session {
   }
 
   private burn(me: Racer, dt: number) {
-    const { tank } = this.setup.tune;
+    // a broken tank holds less
+    const tank = impaired(this.setup.tune, me.damage).tank;
     if (!tank) return;
     if (me.drift) this.nitro += dt * 0.42;
     this.nitro = clamp(this.nitro, 0, tank);
@@ -432,6 +540,11 @@ export class Race implements Session {
       puddle.wait -= dt;
       puddle.mesh.visible = puddle.wait <= 0;
     }
+    for (const patch of this.patches) {
+      patch.wait -= dt;
+      patch.mesh.visible = patch.wait <= 0;
+    }
+    this.bits.update(dt);
     if (me.finished) {
       this.ending += dt;
       stage.setColor(smooth(0.2, 2.6, this.ending), 1);
@@ -448,7 +561,7 @@ export class Race implements Session {
       }
     } else stage.setColor(0, clamp(this.clock / 40, 0, 0.8));
     this.film(me, dt);
-    if (!this.demo) sound.engine(56 + Math.abs(me.speed) * 3.4 + (me.boost > 0 ? 42 : 0), 0.034);
+    if (!this.demo) sound.engine(56 + Math.abs(me.speed) * 3.4 + (me.boost > 0 ? 42 : 0) - this.cough(me), 0.034);
     if (input.hitKey('KeyR') && !me.finished) Object.assign(me, { side: 0, angle: 0 });
   }
 
@@ -465,7 +578,7 @@ export class Race implements Session {
       drift: () => (targets ? targets.filter((target) => points >= target).length : 0),
       chase: () => bumpers,
     }[mode]();
-    return { place, stars, time, points, bumpers };
+    return { place, stars, time, points, bumpers, damage: wear(me.damage) };
   }
 
   private race(dt: number) {
@@ -489,23 +602,9 @@ export class Race implements Session {
       }
       if (events.turbo) this.celebrate(events.turbo > 1 ? '★★' : '★');
     }
-    // bumping into each other pushes both aside
-    for (const racer of racers.slice(1)) {
-      const along = me.distance - racer.distance;
-      const across = me.side - racer.side;
-      if (Math.abs(along) > 4.4 || Math.abs(across) > 2.1 || Math.abs(me.height - racer.height) > 1.6) continue;
-      const push = (2.1 - Math.abs(across)) * Math.sign(across || 1);
-      me.side = clamp(me.side + push * 0.5, -HALF + 1.15, HALF - 1.15);
-      racer.side = clamp(racer.side - push * 0.6, -HALF + 1.2, HALF - 1.2);
-      if (Math.abs(along) > 3.2) {
-        const [front, rear] = along > 0 ? [me, racer] : [racer, me];
-        if (rear.speed > front.speed) [front.speed, rear.speed] = [rear.speed * 0.98, front.speed * 0.94];
-      }
-      if (!this.demo && Math.random() < 0.2) {
-        sound.tone(170, 0.08, 0.1, 'square');
-        input.rumble(80, 0.4);
-      }
-    }
+    if (events.crash) this.impact(me, events.crash);
+    this.collisions(racers);
+    this.mend(me);
     for (const puddle of this.puddles) {
       const away = mod(me.distance - puddle.distance + 6, this.track.length) - 6;
       if (puddle.wait > 0 || Math.abs(away) > 2.4 || Math.abs(me.side - puddle.side) > 2.4 || me.height > 1) continue;
@@ -576,6 +675,7 @@ export class Race implements Session {
     if (gap > CAUGHT || this.safe > 0 || me.finished) return;
     this.safe = 4;
     this.bumpers--;
+    hurt(me, 'rear', 0.25);
     racer.speed *= 0.2;
     me.boost = Math.max(me.boost, 1.4);
     this.context.sound.noise(0.5, 0.3, 500);
@@ -600,6 +700,59 @@ export class Race implements Session {
     if (phase - dt <= 0 || this.flashTime <= 0) {
       this.say('Magnet!', '¡Imán!', 0.6);
       this.context.sound.tone(90, 0.5, 0.12, 'sawtooth', 0, 45);
+    }
+  }
+
+  /** A broken engine loses the beat. */
+  private cough(me: Racer) {
+    return me.damage.front > 0.35 && Math.sin(this.clock * 23) + Math.sin(this.clock * 37) > 1.1 ? 45 : 0;
+  }
+
+  private collisions(racers: readonly Racer[]) {
+    const kept = this.demo ? racers.map((racer) => ({ ...racer.damage })) : [];
+    racers.forEach((a, i) => {
+      for (const b of racers.slice(i + 1)) {
+        const hit = collide(a, b, this.track.length);
+        if (hit && hit.power > 3) this.impact(hit.a, hit.power, hit.b);
+      }
+    });
+    // behind the menu nobody gets hurt
+    kept.forEach((damage, i) => Object.assign(racers[i].damage, damage));
+  }
+
+  /** What is seen, heard and felt of a blow. */
+  private impact(a: Racer, power: number, b?: Racer) {
+    const { sound, input } = this.context;
+    const me = this.entries[0].racer;
+    if (b) {
+      this.track.locate((a.distance + b.distance) / 2, (a.side + b.side) / 2, a.height + 0.9, this.contact);
+    } else this.track.locate(a.distance, a.side + Math.sign(a.side) * 1.1, a.height + 0.9, this.contact);
+    this.track.axes(a.distance, this.flow, this.up);
+    this.flow.multiplyScalar(a.speed);
+    const paint = this.entries.find((entry) => entry.racer === (b ?? a))?.car.paint ?? 0xdfe6ee;
+    if (power > 5) this.bits.burst(this.contact, this.flow, power, paint);
+    if (this.demo) return;
+    const mine = a === me || b === me;
+    const loud = clamp(power / 22, 0.1, 1) * (mine ? 1 : 0.25);
+    sound.noise(0.12 + loud * 0.3, loud * 0.32, 700 + Math.random() * 900);
+    sound.tone(150 - loud * 60, 0.12 + loud * 0.16, loud * 0.24, 'square', 0, 45);
+    if (!mine) return;
+    // metal that goes on ringing
+    if (power > 9) sound.tone(1300 + Math.random() * 500, 0.35, 0.05, 'triangle', 0.03);
+    this.shake = Math.max(this.shake, clamp(power / 26, 0, 0.9));
+    input.rumble(90 + power * 14, clamp(power / 18, 0.2, 1));
+    if (me.whirl) this.say('Crash!', '¡Trancazo!', 0.9);
+  }
+
+  private mend(me: Racer) {
+    if (this.demo || me.finished || wear(me.damage) < 0.02) return;
+    for (const patch of this.patches) {
+      const away = mod(me.distance - patch.distance + 6, this.track.length) - 6;
+      if (patch.wait > 0 || Math.abs(away) > 3 || Math.abs(me.side - patch.side) > 2 || me.height > 1) continue;
+      patch.wait = 12;
+      repair(me, 0.4);
+      this.say('Mended!', '¡Arreglado!', 0.9);
+      this.context.sound.chord([440, 554, 659], 0.07);
     }
   }
 
@@ -630,16 +783,38 @@ export class Race implements Session {
   private pose(entry: Entry, dt: number) {
     const { car, racer, shadow } = entry;
     const drifting = racer.drift * 0.42;
-    this.stand(car.group, racer.distance, racer.side, 0.06 + racer.height, racer.angle + drifting);
+    const yaw = racer.angle + drifting + racer.whirl;
+    this.stand(car.group, racer.distance, racer.side, 0.06 + racer.height, yaw);
     const lean = racer.airborne ? clamp(racer.fall / 60, -0.3, 0.3) - this.track.at(racer.distance).t.y : 0;
     entry.pitch += (lean - entry.pitch) * Math.min(1, dt * 9);
     entry.roll += (racer.steer * clamp(racer.speed / 45, 0, 1) * 0.1 - entry.roll) * Math.min(1, dt * 8);
-    car.group.rotateX(entry.pitch).rotateZ(entry.roll);
+    // bent wheels: the car leans on them and hobbles
+    const { damage } = racer;
+    const lame = damage.left - damage.right;
+    const hop = Math.max(damage.left, damage.right) * Math.sin(racer.distance * 1.4) * 0.035;
+    car.group.rotateX(entry.pitch).rotateZ(entry.roll + lame * 0.09 + hop);
+    entry.bodywork.show(damage);
+    this.smoke(entry, dt);
     for (const wheel of car.wheels) {
       wheel.tyre.rotation.x -= (racer.speed * dt) / wheel.radius;
+      const bent = wheel.hub.position.x > 0 ? damage.right : -damage.left;
+      wheel.hub.rotation.z = -bent * (0.3 + Math.sin(wheel.tyre.rotation.x) * 0.12);
       if (wheel.front) wheel.hub.rotation.y = -(racer.steer * 0.4 - racer.drift * 0.3);
     }
-    this.stand(shadow, racer.distance, racer.side, 0.08, racer.angle + drifting);
+    this.stand(shadow, racer.distance, racer.side, 0.08, yaw);
+  }
+
+  /** The more broken the engine, the thicker and darker the smoke. */
+  private smoke(entry: Entry, dt: number) {
+    const { racer } = entry;
+    const { front } = racer.damage;
+    if (front < 0.35) return;
+    entry.smoke += dt * (4 + front * 18);
+    if (entry.smoke < 1) return;
+    entry.smoke = 0;
+    this.track.locate(racer.distance - 0.6, racer.side, racer.height + 1.5, this.contact);
+    this.track.axes(racer.distance, this.flow, this.up);
+    this.bits.puff(this.contact, this.flow.multiplyScalar(racer.speed), front > 0.7);
   }
 
   /** The camera rides on the track behind the car, so it also goes around the loops. */
@@ -681,6 +856,11 @@ export class Race implements Session {
     this.track.axes(me.distance, this.forward, this.up);
     camera.up.lerp(this.up, this.snap ? 1 : ease(9, dt)).normalize();
     camera.lookAt(this.look);
+    this.shake = Math.max(0, this.shake - dt * 2.4);
+    if (this.shake) {
+      const swing = this.shake ** 2 * 0.11;
+      camera.rotateZ(Math.sin(this.clock * 71) * swing).rotateX(Math.sin(this.clock * 53) * swing);
+    }
     this.setFov(66 + fast * 12 + (me.boost > 0 ? 8 : 0), this.snap ? 1 : ease(5, dt));
     this.snap = false;
   }

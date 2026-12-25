@@ -1,5 +1,5 @@
 // Plays the start of the career like a person, with pictures in e2e/out: node e2e/career.mjs
-import { open, OUT } from './browser.mjs';
+import { beat, open, OUT } from './browser.mjs';
 const { page, errors, close } = await open({ width: 1366, height: 768 });
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -16,9 +16,9 @@ const at = (screen, timeout = 15000) =>
     .catch(() => false);
 const tap = async (button) => {
   await p.evaluate((b) => window.testPad.press(b, 1), button);
-  await p.waitForTimeout(90);
+  await beat(p);
   await p.evaluate((b) => window.testPad.press(b, 0), button);
-  await p.waitForTimeout(90);
+  await beat(p);
 };
 const story = (get) => p.evaluate(`(() => { const s = window.arcade.story; return ${get}; })()`);
 const talk = async () => {
@@ -100,9 +100,8 @@ await shot('race-loading');
 await p.waitForFunction(() => window.arcade.state === 'playing', null, { timeout: 20000 });
 await p.waitForTimeout(1300);
 await shot('intro');
-await p.waitForTimeout(6200);
 await p.evaluate(() => (window.arcade.session.autopilot = true));
-await p.waitForTimeout(5000);
+await p.waitForTimeout(9000);
 await shot('race');
 await tap(9);
 check('Start pauses', (await p.evaluate(() => window.arcade.state)) === 'paused');

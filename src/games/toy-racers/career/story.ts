@@ -240,6 +240,12 @@ export const tips: readonly Text[] = [
   { en: 'Hold a drift through the bend and let go: turbo.', es: 'Aguanta el derrape en la curva y suéltalo: turbo.' },
   { en: 'Drifts and paint puddles fill the nitro tank.', es: 'Los derrapes y los charcos de pintura llenan el nitro.' },
   {
+    en: 'A hit in the front hurts the engine; on a side, the steering; in the back, the nitro.',
+    es: 'Un golpe adelante daña el motor; a un lado, la dirección; atrás, el nitro.',
+  },
+  { en: 'Drive over a bandage to mend the car.', es: 'Pasa por encima de una curita para arreglar el carro.' },
+  { en: 'A heavy car wins the collisions.', es: 'Un carro pesado gana los choques.' },
+  {
     en: 'Save the nitro for the straights and the last lap.',
     es: 'Guarda el nitro para las rectas y la última vuelta.',
   },

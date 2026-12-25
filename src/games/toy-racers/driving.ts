@@ -1,4 +1,5 @@
 import { clamp } from '../../engine/math';
+import { type Damage, hitRail, impaired, noDamage, pull, settle } from './crash';
 import { HALF, type Track } from './track';
 
 export const LAPS = 3;
@@ -27,6 +28,13 @@ export interface Racer {
   pace: number;
   /** How well a rival holds a bend. */
   hold: number;
+  /** Heavy cars win the collisions. 1 is a normal car. */
+  mass: number;
+  damage: Damage;
+  /** Speed to the side left by a blow. */
+  shove: number;
+  /** What is left of a spin after a hard blow, in radians. */
+  whirl: number;
 }
 
 /** What makes one car different from another. */
@@ -39,12 +47,16 @@ export interface Tune {
 }
 export const STOCK: Tune = { top: 49, push: 34, grip: 1, tank: 0 };
 
-export const newRacer = (distance: number, side: number, lane = 0, pace = 0, hold = 116): Racer => ({
+export const newRacer = (distance: number, side: number, lane = 0, pace = 0, hold = 116, mass = 1): Racer => ({
   distance,
   side,
   lane,
   pace,
   hold,
+  mass,
+  damage: noDamage(),
+  shove: 0,
+  whirl: 0,
   height: 0,
   angle: 0,
   speed: 0,
@@ -66,6 +78,8 @@ export interface Pedals {
 }
 export interface Events {
   scrape: boolean;
+  /** Speed of a blow against the rail, or 0. */
+  crash: number;
   landed: boolean;
   turbo: number;
 }
@@ -101,13 +115,16 @@ function advance(car: Racer, track: Track, dt: number) {
   return hard;
 }
 
-export function drive(car: Racer, track: Track, pedals: Pedals, dt: number, tune = STOCK): Events {
-  const events: Events = { scrape: false, landed: false, turbo: 0 };
+export function drive(car: Racer, track: Track, pedals: Pedals, dt: number, healthy = STOCK): Events {
+  const tune = impaired(healthy, car.damage);
+  const dizzy = car.whirl !== 0;
+  const events: Events = { scrape: false, crash: 0, landed: false, turbo: 0 };
   const here = track.at(car.distance);
-  car.steer += (pedals.steer - car.steer) * Math.min(1, dt * 10);
+  const wanted = clamp(pedals.steer + pull(car.damage) * clamp(car.speed / 40, 0, 1), -1, 1) * (dizzy ? 0.25 : 1);
+  car.steer += (wanted - car.steer) * Math.min(1, dt * 10);
   car.boost = Math.max(0, car.boost - dt);
 
-  if (!car.drift && pedals.drift && Math.abs(pedals.steer) > 0.25 && car.speed > 22 && !car.airborne) {
+  if (!car.drift && !dizzy && pedals.drift && Math.abs(pedals.steer) > 0.25 && car.speed > 22 && !car.airborne) {
     car.drift = Math.sign(pedals.steer);
     car.charge = 0;
   } else if (car.drift && (!pedals.drift || car.speed < 16)) {
@@ -120,7 +137,7 @@ export function drive(car: Racer, track: Track, pedals: Pedals, dt: number, tune
 
   const top = tune.top + (car.boost > 0 ? 17 : 0);
   if (!car.airborne) {
-    if (pedals.gas && car.speed < top)
+    if (pedals.gas && !dizzy && car.speed < top)
       car.speed += (car.boost > 0 ? 70 : tune.push) * pedals.gas * (1 - (Math.max(0, car.speed) / top) * 0.72) * dt;
     if (pedals.brake) car.speed -= (car.speed > 0 ? 62 : 20) * pedals.brake * dt;
     if (!pedals.gas && !pedals.brake) car.speed -= car.speed * 0.8 * dt;
@@ -146,6 +163,7 @@ export function drive(car: Racer, track: Track, pedals: Pedals, dt: number, tune
   car.side += (car.speed * Math.sin(car.angle) + car.slide) * dt;
   if (Math.abs(car.side) > EDGE) {
     const s = Math.sign(car.side);
+    events.crash = here.loop ? 0 : hitRail(car, s);
     if (car.angle * s > 0.06 || Math.abs(car.slide) > 3) {
       events.scrape = true;
       car.speed -= car.speed * Math.min(0.5, Math.abs(car.angle) * 5 * dt + 0.35 * dt);
@@ -153,6 +171,7 @@ export function drive(car: Racer, track: Track, pedals: Pedals, dt: number, tune
     }
     car.side = s * EDGE;
   }
+  settle(car, dt);
   events.landed = advance(car, track, dt);
   return events;
 }
@@ -168,7 +187,12 @@ export function driveRival(
 ) {
   const bend = track.sharpest(car.distance + 4, car.distance + 26);
   const gap = leader.distance - car.distance;
-  const cruise = car.pace * (1 + clamp(gap / 220, -0.13, 0.17));
+  const { front, left, right } = car.damage;
+  const cruise =
+    car.pace *
+    (1 - front * 0.17 - Math.max(left, right) * 0.07) *
+    (car.whirl ? 0.6 : 1) *
+    (1 + clamp(gap / 220, -0.13, 0.17));
   const goal = Math.min(cruise, Math.sqrt(car.hold / (bend + 0.001)));
   car.speed += clamp(goal - car.speed, -44 * dt, 25 * dt);
   if (track.at(car.distance).loop) car.speed = Math.max(car.speed, 30);
@@ -182,6 +206,7 @@ export function driveRival(
   car.side += clamp(clamp(lane, -EDGE + 0.3, EDGE - 0.3) - car.side, -5 * dt, 5 * dt);
   car.angle += ((car.side - before) / Math.max(dt, 0.001) / 30 - car.angle) * Math.min(1, dt * 8);
   car.steer = clamp(track.at(car.distance + 5).k * 16, -1, 1);
+  settle(car, dt);
   advance(car, track, dt);
 }
 

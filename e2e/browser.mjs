@@ -4,6 +4,12 @@ import { preview } from 'vite';
 
 export const OUT = new URL('./out/', import.meta.url).pathname;
 
+/** Waits until the game has read its controls a few times, however slow the computer is. */
+export async function beat(p) {
+  const from = await p.evaluate(() => window.arcade.input.frame);
+  await p.waitForFunction((f) => window.arcade.input.frame > f + 3, from, { timeout: 20000 });
+}
+
 /** Serves the built site and opens it in the Chrome that is already installed. */
 export async function open({ width = 1280, height = 800 } = {}) {
   mkdirSync(OUT, { recursive: true });
@@ -38,7 +44,7 @@ export async function open({ width = 1280, height = 800 } = {}) {
       'console',
       (m) =>
         ['error', 'warning'].includes(m.type()) &&
-        !/GPU stall|ReadPixels/.test(m.text()) &&
+        !/GPU stall|ReadPixels|error from the audio device/.test(m.text()) &&
         errors.push(`${hash} ${m.text().slice(0, 600)}`),
     );
     await p.goto(url + hash);

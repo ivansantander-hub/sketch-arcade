@@ -1,6 +1,6 @@
 // Opens everything the way a player would: keyboard, controller and touch.
 import { spawn } from 'node:child_process';
-import { open } from './browser.mjs';
+import { beat, open } from './browser.mjs';
 const { page, ready, errors, close } = await open({ width: 1100, height: 720 });
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -11,9 +11,9 @@ const app = (p, get) => p.evaluate(`(() => { const app = window.arcade; return $
 const wait = (p, ms) => p.waitForTimeout(ms);
 const tap = async (p, button) => {
   await p.evaluate((b) => window.testPad.press(b, 1), button);
-  await wait(p, 90);
+  await beat(p);
   await p.evaluate((b) => window.testPad.press(b, 0), button);
-  await wait(p, 90);
+  await beat(p);
 };
 const PLACE = {
   'toy-racers': 'app.session.entries[0].racer.side',
@@ -127,7 +127,7 @@ const controls = async (game) => {
   const p = await page(`#/${game}${game === 'toy-racers' ? '/1' : ''}`);
   await ready(p);
   await p.evaluate(() => window.testPad.plug());
-  await wait(p, 120);
+  await beat(p);
   check(
     `${game}: the menu explains the controller`,
     (await p.textContent('.help')).includes('Start'),
@@ -147,6 +147,7 @@ const controls = async (game) => {
     const before = await app(p, PLACE[game]);
     await p.evaluate(() => window.testPad.axis(0, 1));
     await wait(p, 420);
+    await beat(p);
     await p.evaluate(() => window.testPad.axis(0, 0));
     check(`${game}: the stick moves`, Math.abs((await app(p, PLACE[game])) - before) > 0.15, before);
   }
@@ -162,9 +163,9 @@ const controls = async (game) => {
       [1, 1],
     ]) {
       await p.evaluate(([a, v]) => window.testPad.axis(a, v), [axis, value]);
-      await wait(p, 90);
+      await beat(p);
       await p.evaluate((a) => window.testPad.axis(a, 0), axis);
-      await wait(p, 90);
+      await beat(p);
     }
     await tap(p, 0);
     check(`${game}: the controller does everything`, (await handSaw(p)) === EVERYTHING, await handSaw(p));
@@ -203,21 +204,26 @@ const controls = async (game) => {
     const before = await app(p, PLACE[game]);
     await p.keyboard.down('ArrowLeft');
     await wait(p, 420);
+    await beat(p);
     await p.keyboard.up('ArrowLeft');
     check(`${game}: the arrows move`, Math.abs((await app(p, PLACE[game])) - before) > 0.15, before);
   }
   if (party) {
     await app(p, 'app.restart()');
     await watchHand(p);
-    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'])
-      await p.keyboard.press(key, { delay: 80 });
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']) {
+      await p.keyboard.down(key);
+      await beat(p);
+      await p.keyboard.up(key);
+      await beat(p);
+    }
     check(`${game}: the keyboard does everything`, (await handSaw(p)) === EVERYTHING, await handSaw(p));
   }
   // unplugging the controller in use pauses the game
   await app(p, 'app.restart()');
   await tap(p, 4);
   await p.evaluate(() => window.testPad.unplug());
-  await wait(p, 120);
+  await beat(p);
   check(`${game}: losing the controller pauses`, (await app(p, 'app.state')) === 'paused');
   await p.close();
 };

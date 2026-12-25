@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_STARS, EVENTS } from '../src/games/toy-racers/career/events';
-import { CARS, noUpgrades, STARTERS, tuneOf } from '../src/games/toy-racers/career/garage';
+import { CARS, massOf, noUpgrades, STARTERS, tuneOf } from '../src/games/toy-racers/career/garage';
 import * as career from '../src/games/toy-racers/career/progress';
 import * as rules from '../src/games/toy-racers/career/rules';
 import { chapters, prologue } from '../src/games/toy-racers/career/story';
+import { collide } from '../src/games/toy-racers/crash';
 import { CIRCUITS } from '../src/games/toy-racers/circuits';
 import { autopilot, drive, driveRival, newRacer, type Tune } from '../src/games/toy-racers/driving';
 import { Track } from '../src/games/toy-racers/track';
@@ -87,7 +88,7 @@ describe('career', () => {
 });
 
 /** Runs an event with the autopilot, which uses neither drifts nor nitro. */
-function compete(event: number, tune: Tune) {
+function compete(event: number, tune: Tune, mass = 1) {
   const { circuit, mode } = EVENTS[event];
   const track = new Track(CIRCUITS[circuit]);
   let seed = event * 7 + 1;
@@ -98,12 +99,15 @@ function compete(event: number, tune: Tune) {
   const others = chase
     ? [newRacer(-40, 0, 0, pace, hold)]
     : rivals.map((r, i) => newRacer(-5 - i * 4.4, i % 2 ? 2.7 : -2.7, [0, -3, 2.8, -1, 1.2][i], r.pace, r.hold));
+  me.mass = mass;
+  others.forEach((other, i) => (other.mass = chase ? 1 : massOf(rivals[i].car)));
   const all = [me, ...others];
   let time = 0;
   let least = Infinity;
   while (me.distance < rules.lapsOf(mode) * track.length && time < 200) {
     drive(me, track, autopilot(me, track), 1 / 60, tune);
     for (const other of others) driveRival(other, track, all, me, time, 1 / 60);
+    if (!chase) all.forEach((a, i) => all.slice(i + 1).forEach((b) => collide(a, b, track.length)));
     time += 1 / 60;
     if (time > 5) least = Math.min(least, me.distance - others[0].distance);
   }
